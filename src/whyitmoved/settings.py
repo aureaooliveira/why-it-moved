@@ -75,6 +75,7 @@ class DatabaseSettings:
 class ApiSettings:
     cors_origins: tuple[str, ...] = ("http://localhost:5173",)
     live_ping_seconds: float = 30.0
+    static_dir: str = "frontend/dist"
 
 
 @dataclass(frozen=True, slots=True)

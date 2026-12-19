@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -54,6 +55,14 @@ def make_client(load: Callable[[str], Any], settings: Settings | None = None) ->
 @pytest.fixture
 def client(load_fixture: Callable[[str], Any]) -> TestClient:
     return make_client(load_fixture)
+
+
+@pytest.fixture
+def client_with_static_dir(load_fixture: Callable[[str], Any]) -> Callable[..., TestClient]:
+    def build(static_dir: Path) -> TestClient:
+        return make_client(load_fixture, Settings(api=ApiSettings(static_dir=str(static_dir))))
+
+    return build
 
 
 @pytest.fixture
