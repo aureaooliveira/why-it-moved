@@ -6,7 +6,7 @@ why-it-moved is built by four AI agents running in GitHub Actions. The owner's o
 
 1. **Plan.** The owner describes what she wants to the planner agent (`.claude/agents/planner.md`), which writes small issues with acceptance criteria and a test plan.
 2. **Approve.** The owner adds the `approved` label to an issue. Only the owner's label counts: the dispatcher checks who added it.
-3. **Dispatch.** The dispatcher (`dispatcher.yml`) starts the implementer on the oldest approved issue, one issue at a time. It runs when a label is added, when a PR closes, and every 30 minutes.
+3. **Dispatch.** The dispatcher (`dispatcher.yml`) starts the implementer on the oldest approved issue whose dependencies (`Depends on #N` lines) are all closed, one issue at a time. It runs when a label is added, when a PR closes, and every 30 minutes.
 4. **Implement.** The implementer agent (`implement.yml`) changes the code and runs the tests. The workflow, not the agent, commits, pushes and opens the PR with the `agent-pr` label.
 5. **Review.** The reviewer agent (`review.yml`) reads the issue, the diff and the code, runs the tests, and returns a verdict. Its verdict is the required `agent-review` check.
    - **Approve:** auto-merge is enabled, and the PR merges into main once `tests` and `agent-review` are green.
@@ -20,6 +20,7 @@ why-it-moved is built by four AI agents running in GitHub Actions. The owner's o
 - The reviewer runs in a separate job with read-only tools and never sees the implementer's conversation.
 - Issues labelled `core` are never picked up: the owner writes those herself.
 - Every failure hands the issue or PR back with `needs-human` and a link to the run.
+- Agent runs get a local PostgreSQL 16 service and Node 22, so they can run the same checks as CI.
 
 ## Setup (once)
 

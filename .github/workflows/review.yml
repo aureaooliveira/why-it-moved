@@ -30,6 +30,22 @@ jobs:
       && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: whyitmoved
+          POSTGRES_PASSWORD: whyitmoved
+          POSTGRES_DB: whyitmoved_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U whyitmoved -d whyitmoved_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://whyitmoved:whyitmoved@localhost:5432/whyitmoved_test
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +54,12 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        if: hashFiles('frontend/package-lock.json') != ''
+        run: npm --prefix frontend ci
 
       - name: Gather the review context
         id: context
@@ -72,7 +94,7 @@ jobs:
           claude_args: |
             --agent reviewer
             --max-turns 60
-            --allowedTools "Read,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --allowedTools "Read,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(npm --prefix frontend run:*),Bash(npm --prefix frontend test:*)"
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","request_changes"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","nit"]},"file":{"type":"string"},"line":{"type":"integer"},"comment":{"type":"string"}},"required":["severity","file","comment"]}}},"required":["verdict","summary","findings"]}'
 
       - name: Publish the verdict

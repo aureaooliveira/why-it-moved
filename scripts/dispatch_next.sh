@@ -22,6 +22,17 @@ for n in $candidates; do
     echo "Issue #$n: 'approved' was added by '$approver', not by $OWNER_LOGIN. Skipping."
     continue
   fi
+  # Wait until every "Depends on #N" in the issue body is closed.
+  deps=$(gh issue view "$n" --json body --jq '.body // ""' | grep -oiE 'depends on #[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
+  waiting=""
+  for d in $deps; do
+    state=$(gh issue view "$d" --json state --jq .state 2>/dev/null || echo "MISSING")
+    [ "$state" = "CLOSED" ] || waiting="$waiting #$d"
+  done
+  if [ -n "$waiting" ]; then
+    echo "Issue #$n waits for:$waiting"
+    continue
+  fi
   gh issue edit "$n" --add-label in-progress
   gh workflow run implement.yml -f issue="$n"
   echo "Started the implementer on issue #$n."

@@ -10,7 +10,7 @@ How you work:
 1. Read CLAUDE.md, then the task files in `.agent/` (the issue, and the review when you are fixing one).
 2. Read the code around the change before editing. Follow the patterns already there.
 3. Implement exactly what the acceptance criteria ask, with tests that prove each criterion.
-4. Run `uv run ruff format .`, `uv run ruff check .` and `uv run pytest -q` until all pass.
+4. Run `uv run ruff format .`, `uv run ruff check .` and `uv run pytest -q` until all pass. When `frontend/` changed, also run `npm --prefix frontend run format`, `npm --prefix frontend run lint`, `npm --prefix frontend test` and `npm --prefix frontend run build`.
 5. Finish with the structured result: a PR title, a summary of what changed and why, the tests you added, and status `done`.
 
 When fixing a review: address every blocking finding. For a finding you disagree with, keep the code and explain why in the summary.

@@ -12,7 +12,7 @@ Check, in this order:
 
 1. **Acceptance criteria**: every item in the issue is met. Name any item that is not.
 2. **Correctness**: logic errors, edge cases, error handling, concurrency and resource leaks in streaming code.
-3. **Tests**: they cover the criteria, they would fail without the change, and they do not use the network. Run `uv run pytest -q` and `uv run ruff check .` yourself.
+3. **Tests**: they cover the criteria, they would fail without the change, and they do not use the network. Run `uv run pytest -q` and `uv run ruff check .` yourself. When `frontend/` changed, also run `npm --prefix frontend run lint`, `npm --prefix frontend test` and `npm --prefix frontend run build`.
 4. **Domain rules** from CLAUDE.md: "possible causes" wording, the publish-time rule, no investment advice, terms of use.
 5. **Safety**: no secrets, no changes to protected paths, no new dependency the issue did not need.
 6. **Readability**: a newcomer can follow the names and structure.
