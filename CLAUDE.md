@@ -12,14 +12,28 @@ The project is built by a pipeline of agents and reviewed by its owner, Aurea Ol
 - Lint: `uv run ruff check .`
 - Format: `uv run ruff format .` (CI runs `uv run ruff format --check .`)
 
-A change is done only when tests, lint and format checks all pass locally.
+- Database: PostgreSQL 16. Tests and the pipeline get a local server at `DATABASE_URL` (`postgresql://whyitmoved:whyitmoved@localhost:5432/whyitmoved_test`). Code may convert the URL scheme for its driver (for example `postgresql+psycopg://`).
+
+### Frontend (`frontend/`)
+
+React with Vite and TypeScript. Tests with Vitest, lint with ESLint, formatting with Prettier. Always run npm with `--prefix frontend` from the repository root:
+
+- Install: `npm --prefix frontend ci` (or `npm --prefix frontend install <package>` to add one)
+- Lint: `npm --prefix frontend run lint`
+- Format check: `npm --prefix frontend run format:check` (fix with `npm --prefix frontend run format`)
+- Tests: `npm --prefix frontend test` (the `test` script must run `vitest run`, never watch mode)
+- Build: `npm --prefix frontend run build`
+
+`frontend/package.json` must define the scripts `lint`, `format`, `format:check`, `test` and `build`, and `frontend/package-lock.json` must be committed: CI runs the frontend checks only when that lock file exists.
+
+A change is done only when every check above passes locally: Python tests, lint and format, plus the frontend checks when `frontend/` changed.
 
 ## Conventions
 
 - Everything in English: code, comments, docs, commit messages, PR text.
 - Type hints on all public functions. Small, focused modules.
 - Every behaviour change comes with tests. Never weaken, skip or delete a test to make a change pass.
-- Tests never touch the network. Use recorded fixtures under `tests/fixtures/`.
+- Tests never touch the network, except the local PostgreSQL at `DATABASE_URL`. Use recorded or synthetic fixtures under `tests/fixtures/` (synthetic ones have `synthetic` in the file name).
 - Keep changes scoped to the issue. Note follow-up ideas in the PR description instead of implementing them.
 - New dependencies only when the issue needs them; add them with `uv add`.
 
@@ -40,6 +54,10 @@ A change is done only when tests, lint and format checks all pass locally.
 - `CLAUDE.md`
 
 The pipeline blocks agent PRs that touch these paths. If a task seems to need a change there, stop and explain why.
+
+## Issue dependencies
+
+Write each dependency on its own line as `Depends on #N`. The dispatcher does not start an issue while any of its dependencies is still open.
 
 ## Issue labels
 
