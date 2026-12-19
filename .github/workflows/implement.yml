@@ -73,6 +73,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Started by another workflow of this repository through the default token.
+          allowed_bots: github-actions
           prompt: |
             Implement GitHub issue #${{ inputs.issue }} of this repository.
             The issue (title, body and comments) is in .agent/issue.json.
