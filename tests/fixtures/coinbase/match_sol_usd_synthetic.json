@@ -1,0 +1,1 @@
+{"type": "match", "trade_id": 103, "sequence": 1103, "maker_order_id": "ac928c66-ca53-498f-9c13-a110027a60e8", "taker_order_id": "132fb6ae-456b-4654-b4e0-d681ac05cea1", "time": "2026-01-01T12:00:01.123456Z", "product_id": "SOL-USD", "size": "1.50000000", "price": "150.25", "side": "sell"}
