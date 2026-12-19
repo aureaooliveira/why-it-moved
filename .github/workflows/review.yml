@@ -47,14 +47,14 @@ jobs:
     env:
       DATABASE_URL: postgresql://whyitmoved:whyitmoved@localhost:5432/whyitmoved_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install frontend dependencies
