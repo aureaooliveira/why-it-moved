@@ -1,0 +1,52 @@
+# Transcribed from the "Allowed sources" table in docs/sources.md.
+# A test keeps the two in sync: change docs/sources.md first.
+
+[[source]]
+id = "coinbase-exchange-status"
+name = "Coinbase Exchange Status"
+kind = "official"
+format = "rss"
+url = "https://status.exchange.coinbase.com/history.rss"
+terms_url = "https://www.coinbase.com/legal/user_agreement/united_states"
+poll_minutes = 10
+notes = "Status page of the exchange we stream from: maintenance, market openings, trading suspensions, limit-only mode, network delays. Times include an offset."
+
+[[source]]
+id = "coinbase-status"
+name = "Coinbase Status"
+kind = "official"
+format = "rss"
+url = "https://status.coinbase.com/history.rss"
+terms_url = "https://www.coinbase.com/legal/user_agreement/united_states"
+poll_minutes = 10
+notes = "Status page of Coinbase retail services: incidents, maintenance, delayed sends and receives per network. Times include an offset."
+
+[[source]]
+id = "sec-press-releases"
+name = "U.S. SEC press releases"
+kind = "official"
+format = "rss"
+url = "https://www.sec.gov/news/pressreleases.rss"
+terms_url = "https://www.sec.gov/about/privacy-information"
+poll_minutes = 30
+notes = "Public information that may be copied and redistributed, citing the SEC. Send a descriptive User-Agent with a contact address. Usually market-wide."
+
+[[source]]
+id = "cftc-press-releases"
+name = "U.S. CFTC press releases"
+kind = "official"
+format = "rss"
+url = "https://www.cftc.gov/RSS/RSSGP/rssgp.xml"
+terms_url = "https://www.cftc.gov/SitePolicies/index.htm"
+poll_minutes = 30
+notes = "U.S. federal government work, not subject to copyright. Times include an offset. Usually market-wide."
+
+[[source]]
+id = "fed-press-releases"
+name = "Federal Reserve Board press releases"
+kind = "official"
+format = "rss"
+url = "https://www.federalreserve.gov/feeds/press_all.xml"
+terms_url = "https://www.federalreserve.gov/disclaimer.htm"
+poll_minutes = 30
+notes = "Public domain; cite the Board. Check the feed's date format on the first run. Usually market-wide."
