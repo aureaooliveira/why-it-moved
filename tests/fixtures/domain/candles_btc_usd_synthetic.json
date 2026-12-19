@@ -1,0 +1,5 @@
+[
+  {"pair": "BTC-USD", "minute_start": "2026-01-01T12:00:00Z", "open": "50000.10", "high": "50010.00", "low": "50000.10", "close": "50010.00", "volume": "0.26500000", "trade_count": 2},
+  {"pair": "BTC-USD", "minute_start": "2026-01-01T12:01:00Z", "open": "50120.55", "high": "50120.55", "low": "50120.55", "close": "50120.55", "volume": "0.10000000", "trade_count": 1},
+  {"pair": "BTC-USD", "minute_start": "2026-01-01T12:02:00Z", "open": "50120.55", "high": "50120.55", "low": "50120.55", "close": "50120.55", "volume": "0", "trade_count": 0}
+]
