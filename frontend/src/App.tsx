@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getPairs } from "./api/client";
 import type { Pair } from "./api/types";
+import MoveDetail from "./components/MoveDetail";
+import MovesList from "./components/MovesList";
 import PriceChart from "./components/PriceChart";
 
 export const DISCLAIMER =
@@ -9,7 +11,7 @@ export const DISCLAIMER =
 export default function App() {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [selected, setSelected] = useState("");
-  const [, setSelectedMove] = useState<string | null>(null);
+  const [selectedMove, setSelectedMove] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,7 +37,13 @@ export default function App() {
         <h1>why-it-moved</h1>
         <label>
           Pair{" "}
-          <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+          <select
+            value={selected}
+            onChange={(event) => {
+              setSelected(event.target.value);
+              setSelectedMove(null);
+            }}
+          >
             {pairs.map((pair) => (
               <option key={pair.symbol} value={pair.symbol}>
                 {pair.symbol}
@@ -53,9 +61,19 @@ export default function App() {
             <p>Loading pairs…</p>
           )}
         </section>
-        <section className="placeholder" aria-label="Moves">
-          Moves panel (coming soon)
+        <section aria-label="Moves">
+          {selected && (
+            <MovesList
+              key={selected}
+              pair={selected}
+              selectedId={selectedMove}
+              onSelect={setSelectedMove}
+            />
+          )}
         </section>
+        {selected && selectedMove && (
+          <MoveDetail key={selectedMove} moveId={selectedMove} pair={selected} />
+        )}
       </main>
       <footer className="app-footer">{DISCLAIMER}</footer>
     </div>

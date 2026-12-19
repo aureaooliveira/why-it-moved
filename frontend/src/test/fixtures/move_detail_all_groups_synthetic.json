@@ -1,0 +1,77 @@
+{
+  "id": "move-1",
+  "pair": "BTC-USDT",
+  "kind": "price_volume",
+  "status": "closed",
+  "start": "2026-01-01T00:00:00Z",
+  "end": "2026-01-01T00:05:00Z",
+  "direction": "up",
+  "price_change_pct": "2.5",
+  "peak_price_score": "6.1",
+  "peak_volume_score": "4.2",
+  "peak_window_minutes": 5,
+  "possible_causes": [
+    {
+      "source_id": "s2",
+      "title": "Synthetic during article",
+      "url": "https://example.com/s2",
+      "feed_id": "synthetic-feed",
+      "kind": "news",
+      "publish_time": "2026-01-01T00:02:00Z",
+      "precision": "exact",
+      "relation": "during",
+      "rank": 2
+    },
+    {
+      "source_id": "s1",
+      "title": "Synthetic official notice",
+      "url": "https://example.com/s1",
+      "feed_id": "synthetic-official-feed",
+      "kind": "official",
+      "publish_time": "2025-12-31T23:58:00Z",
+      "precision": "exact",
+      "relation": "before",
+      "rank": 1
+    }
+  ],
+  "later_coverage": [
+    {
+      "source_id": "s3",
+      "title": "Synthetic later article",
+      "url": "https://example.com/s3",
+      "feed_id": "synthetic-feed",
+      "kind": "news",
+      "publish_time": "2026-01-01T01:00:00Z",
+      "precision": "exact",
+      "relation": "after",
+      "rank": 1
+    }
+  ],
+  "unknown_time": [
+    {
+      "source_id": "s4",
+      "title": "Synthetic undated article",
+      "url": "https://example.com/s4",
+      "feed_id": "synthetic-feed",
+      "kind": "news",
+      "publish_time": null,
+      "precision": "unknown",
+      "relation": "unknown",
+      "rank": 1
+    }
+  ],
+  "market_context": [
+    {
+      "source_id": "s5",
+      "title": "Synthetic market-wide item",
+      "url": "https://example.com/s5",
+      "feed_id": "synthetic-feed",
+      "kind": "news",
+      "publish_time": "2025-12-31T23:30:00Z",
+      "precision": "exact",
+      "relation": "before",
+      "rank": 1
+    }
+  ],
+  "note": "Possible causes are sources published before or during the move. They are not confirmed causes. This is not investment advice."
+}

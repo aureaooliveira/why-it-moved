@@ -1,0 +1,30 @@
+{
+  "id": "move-3",
+  "pair": "BTC-USDT",
+  "kind": "volume",
+  "status": "closed",
+  "start": "2026-01-01T00:10:00Z",
+  "end": "2026-01-01T00:12:00Z",
+  "direction": null,
+  "price_change_pct": "0.1",
+  "peak_price_score": "0.4",
+  "peak_volume_score": "7.3",
+  "peak_window_minutes": 2,
+  "possible_causes": [
+    {
+      "source_id": "s6",
+      "title": "Synthetic volume item",
+      "url": "https://example.com/s6",
+      "feed_id": "synthetic-feed",
+      "kind": "news",
+      "publish_time": "2026-01-01T00:11:00Z",
+      "precision": "exact",
+      "relation": "during",
+      "rank": 1
+    }
+  ],
+  "later_coverage": [],
+  "unknown_time": [],
+  "market_context": [],
+  "note": "Possible causes are sources published before or during the move. They are not confirmed causes. This is not investment advice."
+}
