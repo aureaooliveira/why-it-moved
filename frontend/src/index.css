@@ -42,6 +42,20 @@ body {
   min-height: 12rem;
 }
 
+.chart-canvas {
+  height: 28rem;
+}
+
+.chart-status {
+  font-size: 0.85rem;
+  color: #4b5563;
+  margin-bottom: 0.25rem;
+}
+
+.chart-status[data-status="open"] {
+  color: #16a34a;
+}
+
 .app-footer {
   font-size: 0.85rem;
   color: #4b5563;
