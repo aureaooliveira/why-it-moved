@@ -11,7 +11,7 @@ why-it-moved is built by four AI agents running in GitHub Actions. The owner's o
 5. **Review.** The reviewer agent (`review.yml`) reads the issue, the diff and the code, runs the tests, and returns a verdict. Its verdict is the required `agent-review` check.
    - **Approve:** auto-merge is enabled, and the PR merges into main once `tests` and `agent-review` are green.
    - **Request changes:** the fix workflow (`fix.yml`) sends the findings to the implementer, which pushes a fix, and the review runs again. After 3 rounds without approval, the PR gets `needs-human` and stops.
-6. **Document.** After each merge, the documenter agent (`docs.yml`) updates README, CHANGELOG and docs in a PR that goes through the same review.
+6. **Document.** After each merge, the documenter agent (`docs.yml`) updates README, CHANGELOG and docs in a PR. That PR skips the AI review when it only changes those files, and merges once CI passes.
 
 ## Safeguards
 
