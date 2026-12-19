@@ -3,12 +3,30 @@ from typing import Any
 
 import pytest
 
-from whyitmoved.domain import Candle, Trade
+from whyitmoved.domain import Candle, Move, Source, Trade
 from whyitmoved.settings import DatabaseSettings
 from whyitmoved.storage.db import create_engine
-from whyitmoved.storage.memory import InMemoryCandleRepository, InMemoryTradeRepository
-from whyitmoved.storage.postgres import PostgresCandleRepository, PostgresTradeRepository
-from whyitmoved.storage.repositories import CandleRepository, TradeRepository
+from whyitmoved.storage.memory import (
+    InMemoryAttributionRepository,
+    InMemoryCandleRepository,
+    InMemoryMoveRepository,
+    InMemorySourceRepository,
+    InMemoryTradeRepository,
+)
+from whyitmoved.storage.postgres import (
+    PostgresAttributionRepository,
+    PostgresCandleRepository,
+    PostgresMoveRepository,
+    PostgresSourceRepository,
+    PostgresTradeRepository,
+)
+from whyitmoved.storage.repositories import (
+    AttributionRepository,
+    CandleRepository,
+    MoveRepository,
+    SourceRepository,
+    TradeRepository,
+)
 
 BACKENDS = ["memory", pytest.param("postgres", marks=pytest.mark.db)]
 
@@ -46,3 +64,48 @@ def fixture_trades(load_fixture: Callable[[str], Any]) -> list[Trade]:
 @pytest.fixture
 def fixture_candles(load_fixture: Callable[[str], Any]) -> list[Candle]:
     return [Candle.from_dict(d) for d in load_fixture("domain/candles_btc_usd_synthetic.json")]
+
+
+_Knowledge = tuple[MoveRepository, SourceRepository, AttributionRepository]
+
+
+@pytest.fixture(params=BACKENDS)
+async def knowledge_repositories(request: pytest.FixtureRequest) -> AsyncIterator[_Knowledge]:
+    if request.param == "memory":
+        yield InMemoryMoveRepository(), InMemorySourceRepository(), InMemoryAttributionRepository()
+        return
+    url = request.getfixturevalue("migrated_database")
+    engine = create_engine(DatabaseSettings(url=url))
+    try:
+        yield (
+            PostgresMoveRepository(engine),
+            PostgresSourceRepository(engine),
+            PostgresAttributionRepository(engine),
+        )
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def move_repo(knowledge_repositories: _Knowledge) -> MoveRepository:
+    return knowledge_repositories[0]
+
+
+@pytest.fixture
+def source_repo(knowledge_repositories: _Knowledge) -> SourceRepository:
+    return knowledge_repositories[1]
+
+
+@pytest.fixture
+def attribution_repo(knowledge_repositories: _Knowledge) -> AttributionRepository:
+    return knowledge_repositories[2]
+
+
+@pytest.fixture
+def fixture_move(load_fixture: Callable[[str], Any]) -> Move:
+    return Move.from_dict(load_fixture("domain/move_btc_usd_synthetic.json"))
+
+
+@pytest.fixture
+def fixture_sources(load_fixture: Callable[[str], Any]) -> list[Source]:
+    return [Source.from_dict(d) for d in load_fixture("domain/sources_synthetic.json")]

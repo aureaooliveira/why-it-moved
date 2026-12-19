@@ -60,6 +60,8 @@ def migrated_database(request: pytest.FixtureRequest, _migrated_schema: None) ->
     url = os.environ["DATABASE_URL"]
     engine = create_engine(to_driver_url(url))
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE trades, candles RESTART IDENTITY"))
+        conn.execute(
+            text("TRUNCATE trades, candles, attributions, sources, moves RESTART IDENTITY")
+        )
     engine.dispose()
     yield url
