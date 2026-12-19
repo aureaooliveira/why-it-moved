@@ -9,9 +9,17 @@ set -euo pipefail
 # Commits are authored by the repository owner. No agent identity, no co-author trailer.
 COMMIT_AUTHOR_NAME="${COMMIT_AUTHOR_NAME:-Áurea Oliveira}"
 COMMIT_AUTHOR_EMAIL="${COMMIT_AUTHOR_EMAIL:-aureasoliveiraa@gmail.com}"
+
+# Push with PIPELINE_TOKEN explicitly. The Claude action leaves a git credential helper
+# that answers with GH_TOKEN (the read-only default token), so pushes must not rely on
+# the checkout's stored credentials.
+push_branch() {
+  git -c credential.helper= -c "http.https://github.com/.extraheader=" \
+    push -q "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+}
 mode="$1"
 target="$2"
-: "${PUSH_TOKEN:?}"
+: "${PUSH_TOKEN:?}" "${GH_REPO:?}"
 
 json=${RESULT:-}
 [ -n "$json" ] || json='{}'
@@ -47,7 +55,7 @@ git add -A  # .agent/ is ignored through .gitignore
 
 if [ "$mode" = "new" ]; then
   git commit -q -m "$title" -m "Implements #$target"
-  git push -q -u origin "$branch"
+  push_branch "$branch"
   {
     echo "Closes #$target"
     echo
@@ -65,7 +73,7 @@ if [ "$mode" = "new" ]; then
   GH_TOKEN="$PUSH_TOKEN" gh pr ready "$branch"
 else
   git commit -q -m "Address review feedback" -m "$title"
-  git push -q origin "$branch"
+  push_branch "$branch"
   {
     echo "<!-- agent-fix -->"
     echo "The implementer pushed changes after the review:"
