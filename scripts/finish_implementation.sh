@@ -43,7 +43,7 @@ protected=$(grep -E '^(\.github/|\.claude/|scripts/|CLAUDE\.md$)' <<<"$changed" 
 title=$(jq -r '.title // "Agent change"' <<<"$json")
 git config user.name "$COMMIT_AUTHOR_NAME"
 git config user.email "$COMMIT_AUTHOR_EMAIL"
-git add -A -- . ':(exclude).agent'
+git add -A  # .agent/ is ignored through .gitignore
 
 if [ "$mode" = "new" ]; then
   git commit -q -m "$title" -m "Implements #$target"
