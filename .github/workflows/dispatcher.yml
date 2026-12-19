@@ -49,7 +49,7 @@ jobs:
     if: always() && (github.event_name != 'issues' || github.event.label.name == 'approved')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Start the next approved issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
