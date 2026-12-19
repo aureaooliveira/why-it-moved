@@ -93,6 +93,7 @@ jobs:
             Follow your agent instructions and CLAUDE.md, then return your verdict.
           claude_args: |
             --agent reviewer
+            --disallowedTools "Edit,Write,NotebookEdit"
             --max-turns 60
             --allowedTools "Read,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(npm --prefix frontend run:*),Bash(npm --prefix frontend test:*)"
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","request_changes"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","nit"]},"file":{"type":"string"},"line":{"type":"integer"},"comment":{"type":"string"}},"required":["severity","file","comment"]}}},"required":["verdict","summary","findings"]}'
