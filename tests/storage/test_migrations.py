@@ -32,6 +32,24 @@ def test_upgrade_creates_and_downgrade_removes_tables(alembic_config: Any) -> No
         command.upgrade(config, "head")
 
 
+@pytest.mark.db
+def test_new_revision_upgrades_and_downgrades_on_top_of_0001(alembic_config: Any) -> None:
+    config = alembic_config
+    new = {"moves", "sources", "attributions"}
+    try:
+        command.downgrade(config, "base")
+        command.upgrade(config, "0001")
+        assert {"trades", "candles"} <= _tables()
+        assert not new & _tables()
+        command.upgrade(config, "head")
+        assert new <= _tables()
+        command.downgrade(config, "0001")
+        assert not new & _tables()
+        assert {"trades", "candles"} <= _tables()
+    finally:
+        command.upgrade(config, "head")
+
+
 def test_missing_url_raises_clear_error() -> None:
     with pytest.raises(DatabaseNotConfiguredError, match="DATABASE_URL"):
         create_async(DatabaseSettings(url=None))

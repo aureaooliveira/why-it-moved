@@ -6,12 +6,28 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from whyitmoved.domain import Candle, Pair, Side, Trade
-from whyitmoved.storage.schema import candles, trades
+from whyitmoved.domain import (
+    Attribution,
+    AttributionEntry,
+    Candle,
+    Direction,
+    Move,
+    MoveKind,
+    MoveStatus,
+    Pair,
+    PublishTime,
+    Side,
+    Source,
+    SourceKind,
+    TimePrecision,
+    Timing,
+    Trade,
+)
+from whyitmoved.storage.schema import attributions, candles, moves, sources, trades
 
 _CHUNK = 1000
 
@@ -107,6 +123,11 @@ class PostgresTradeRepository:
         async with self._engine.connect() as conn:
             return [_to_trade(r) for r in (await conn.execute(stmt)).all()]
 
+    async def delete_before(self, cutoff: datetime) -> int:
+        stmt = delete(trades).where(trades.c.trade_time < cutoff).returning(trades.c.id)
+        async with self._engine.begin() as conn:
+            return len((await conn.execute(stmt)).all())
+
 
 class PostgresCandleRepository:
     def __init__(self, engine: AsyncEngine) -> None:
@@ -150,3 +171,199 @@ class PostgresCandleRepository:
         async with self._engine.connect() as conn:
             rows = (await conn.execute(stmt)).all()
         return [_to_candle(r) for r in reversed(rows)]
+
+
+_GROUPS = ("possible_causes", "later_coverage", "unknown_time", "market_context")
+
+
+def _move_row(m: Move) -> dict[str, Any]:
+    return {
+        "id": m.id,
+        "pair": str(m.pair),
+        "kind": m.kind.value,
+        "status": m.status.value,
+        "start": m.start,
+        "end": m.end,
+        "direction": m.direction.value if m.direction else None,
+        "price_change_pct": m.price_change_pct,
+        "peak_price_score": m.peak_price_score,
+        "peak_volume_score": m.peak_volume_score,
+        "peak_window_minutes": m.peak_window_minutes,
+    }
+
+
+def _to_move(row: Any) -> Move:
+    return Move(
+        id=row.id,
+        pair=Pair.parse(row.pair),
+        kind=MoveKind(row.kind),
+        status=MoveStatus(row.status),
+        start=_utc(row.start),
+        end=_utc(row.end),
+        direction=Direction(row.direction) if row.direction is not None else None,
+        price_change_pct=row.price_change_pct,
+        peak_price_score=row.peak_price_score,
+        peak_volume_score=row.peak_volume_score,
+        peak_window_minutes=row.peak_window_minutes,
+    )
+
+
+def _source_row(s: Source) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "kind": s.kind.value,
+        "feed_id": s.feed_id,
+        "title": s.title,
+        "summary": s.summary,
+        "url": s.url,
+        "published_at": s.publish_time.timestamp,
+        "publish_precision": s.publish_time.precision.value,
+        "fetched_at": s.fetched_time,
+        "assets": sorted(s.mentioned_assets),
+        "market_wide": s.market_wide,
+    }
+
+
+def _to_source(row: Any) -> Source:
+    published = _utc(row.published_at) if row.published_at is not None else None
+    return Source(
+        id=row.id,
+        kind=SourceKind(row.kind),
+        feed_id=row.feed_id,
+        title=row.title,
+        summary=row.summary,
+        url=row.url,
+        publish_time=PublishTime(published, TimePrecision(row.publish_precision)),
+        fetched_time=_utc(row.fetched_at),
+        mentioned_assets=frozenset(row.assets),
+        market_wide=row.market_wide,
+    )
+
+
+class PostgresMoveRepository:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def upsert(self, move: Move) -> None:
+        row = _move_row(move)
+        stmt = insert(moves).values(row)
+        update: dict[str, Any] = {k: stmt.excluded[k] for k in row if k != "id"}
+        update["updated_at"] = func.now()
+        stmt = stmt.on_conflict_do_update(index_elements=[moves.c.id], set_=update)
+        async with self._engine.begin() as conn:
+            await conn.execute(stmt)
+
+    async def get(self, move_id: str) -> Move | None:
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(select(moves).where(moves.c.id == move_id))).first()
+        return _to_move(row) if row else None
+
+    async def list(
+        self,
+        pair: Pair | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 50,
+    ) -> list[Move]:
+        stmt = select(moves)
+        if pair is not None:
+            stmt = stmt.where(moves.c.pair == str(pair))
+        if start is not None:
+            stmt = stmt.where(moves.c.start >= start)
+        if end is not None:
+            stmt = stmt.where(moves.c.start < end)
+        stmt = stmt.order_by(moves.c.start.desc(), moves.c.id.desc()).limit(max(limit, 0))
+        async with self._engine.connect() as conn:
+            return [_to_move(r) for r in (await conn.execute(stmt)).all()]
+
+    async def list_recent_closed(self, since: datetime) -> list[Move]:
+        stmt = (
+            select(moves)
+            .where(moves.c.status == MoveStatus.CLOSED.value, moves.c.end >= since)
+            .order_by(moves.c.start.desc(), moves.c.id.desc())
+        )
+        async with self._engine.connect() as conn:
+            return [_to_move(r) for r in (await conn.execute(stmt)).all()]
+
+
+class PostgresSourceRepository:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def add_many(self, items: Sequence[Source]) -> list[Source]:
+        added: list[Source] = []
+        seen: set[str] = set()
+        async with self._engine.begin() as conn:
+            for s in items:
+                if s.url in seen:
+                    continue
+                seen.add(s.url)
+                stmt = (
+                    insert(sources)
+                    .values(_source_row(s))
+                    .on_conflict_do_nothing()
+                    .returning(sources.c.id)
+                )
+                if (await conn.execute(stmt)).first() is not None:
+                    added.append(s)
+        return added
+
+    async def get_many(self, ids: Sequence[str]) -> list[Source]:
+        if not ids:
+            return []
+        stmt = select(sources).where(sources.c.id.in_(list(ids))).order_by(sources.c.id)
+        async with self._engine.connect() as conn:
+            return [_to_source(r) for r in (await conn.execute(stmt)).all()]
+
+    async def candidates(self, asset: str, start: datetime, end: datetime) -> list[Source]:
+        exact = TimePrecision.EXACT.value
+        timing = or_(
+            (sources.c.publish_precision == exact) & sources.c.published_at.between(start, end),
+            (sources.c.publish_precision != exact) & sources.c.fetched_at.between(start, end),
+        )
+        stmt = (
+            select(sources)
+            .where(or_(sources.c.assets.contains([asset]), sources.c.market_wide), timing)
+            .order_by(sources.c.id)
+        )
+        async with self._engine.connect() as conn:
+            return [_to_source(r) for r in (await conn.execute(stmt)).all()]
+
+
+class PostgresAttributionRepository:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def replace(self, attribution: Attribution) -> None:
+        rows = [
+            {
+                "move_id": attribution.move_id,
+                "source_id": entry.source_id,
+                "group_name": group,
+                "relation": entry.timing.value,
+                "rank": rank,
+            }
+            for group in _GROUPS
+            for rank, entry in enumerate(getattr(attribution, group))
+        ]
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                delete(attributions).where(attributions.c.move_id == attribution.move_id)
+            )
+            if rows:
+                await conn.execute(insert(attributions).values(rows))
+
+    async def get(self, move_id: str) -> Attribution | None:
+        stmt = (
+            select(attributions)
+            .where(attributions.c.move_id == move_id)
+            .order_by(attributions.c.rank)
+        )
+        async with self._engine.connect() as conn:
+            found = (await conn.execute(stmt)).all()
+        if not found:
+            return None
+        groups: dict[str, list[AttributionEntry]] = {g: [] for g in _GROUPS}
+        for r in found:
+            groups[r.group_name].append(AttributionEntry(r.source_id, Timing(r.relation)))
+        return Attribution(move_id=move_id, **{g: tuple(e) for g, e in groups.items()})

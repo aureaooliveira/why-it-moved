@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
-from whyitmoved.domain import Candle, Pair, Trade
+from whyitmoved.domain import Attribution, Candle, Move, Pair, Source, Trade
 
 
 class TradeRepository(Protocol):
@@ -21,6 +21,10 @@ class TradeRepository(Protocol):
         """Trades of ``pair`` with ``start <= trade_time < end``, in time order."""
         ...
 
+    async def delete_before(self, cutoff: datetime) -> int:
+        """Delete trades with ``trade_time < cutoff``. Returns the number deleted."""
+        ...
+
 
 class CandleRepository(Protocol):
     async def upsert_many(self, candles: Sequence[Candle]) -> None:
@@ -33,4 +37,55 @@ class CandleRepository(Protocol):
 
     async def latest(self, pair: Pair, n: int) -> list[Candle]:
         """The ``n`` most recent candles of ``pair``, in time order (oldest first)."""
+        ...
+
+
+class MoveRepository(Protocol):
+    async def upsert(self, move: Move) -> None:
+        """Insert the move, or update the existing move with the same id."""
+        ...
+
+    async def get(self, move_id: str) -> Move | None: ...
+
+    async def list(
+        self,
+        pair: Pair | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 50,
+    ) -> list[Move]:
+        """Moves with ``start <= move.start < end`` (each bound optional), newest start first."""
+        ...
+
+    async def list_recent_closed(self, since: datetime) -> list[Move]:
+        """Closed moves whose end is at or after ``since``, newest start first."""
+        ...
+
+
+class SourceRepository(Protocol):
+    async def add_many(self, sources: Sequence[Source]) -> list[Source]:
+        """Insert sources, idempotent by URL. Returns only the newly stored sources."""
+        ...
+
+    async def get_many(self, ids: Sequence[str]) -> list[Source]:
+        """The stored sources with the given ids (unknown ids are skipped), ordered by id."""
+        ...
+
+    async def candidates(self, asset: str, start: datetime, end: datetime) -> list[Source]:
+        """Sources mentioning ``asset`` or market-wide that could relate to ``[start, end]``.
+
+        A source with an exact publish time qualifies when that time is in ``[start, end]``.
+        A source without an exact publish time qualifies when ``fetched_time`` is in
+        ``[start, end]``. Ordered by id.
+        """
+        ...
+
+
+class AttributionRepository(Protocol):
+    async def replace(self, attribution: Attribution) -> None:
+        """Atomically replace every stored row of ``attribution.move_id``."""
+        ...
+
+    async def get(self, move_id: str) -> Attribution | None:
+        """The stored attribution, each group ordered by rank, or ``None`` if there is none."""
         ...
