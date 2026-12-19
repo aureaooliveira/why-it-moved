@@ -1,0 +1,25 @@
+{
+  "pair": "BTC-USDT",
+  "start": "2026-01-01T00:00:00Z",
+  "end": "2026-01-01T00:02:00Z",
+  "candles": [
+    {
+      "minute_start": "2026-01-01T00:00:00Z",
+      "open": "100.5",
+      "high": "101",
+      "low": "100",
+      "close": "100.8",
+      "volume": "12.5",
+      "trade_count": 40
+    },
+    {
+      "minute_start": "2026-01-01T00:01:00Z",
+      "open": "100.8",
+      "high": "102",
+      "low": "100.7",
+      "close": "101.9",
+      "volume": "20",
+      "trade_count": 65
+    }
+  ]
+}

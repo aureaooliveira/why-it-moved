@@ -1,0 +1,48 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #1a1a1a;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-header,
+.app-footer {
+  padding: 0.75rem 1.5rem;
+  background: #f3f4f6;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.app-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+}
+
+.placeholder {
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  padding: 1rem;
+  min-height: 12rem;
+}
+
+.app-footer {
+  font-size: 0.85rem;
+  color: #4b5563;
+}

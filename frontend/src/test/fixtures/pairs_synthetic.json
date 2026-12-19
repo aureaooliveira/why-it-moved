@@ -1,0 +1,4 @@
+[
+  { "symbol": "BTC-USDT", "base": "BTC", "quote": "USDT", "exchange": "binance" },
+  { "symbol": "ETH-USDT", "base": "ETH", "quote": "USDT", "exchange": "binance" }
+]

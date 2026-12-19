@@ -28,3 +28,18 @@ uv sync
 uv run pytest -q
 uv run ruff check .
 ```
+
+## Frontend development
+
+The dashboard lives in `frontend/` (React, Vite, TypeScript) and needs Node 22 or newer. Run npm from the repository root with `--prefix frontend`.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev            # dev server; proxies /api (HTTP and WebSocket) to http://localhost:8000
+npm --prefix frontend run lint
+npm --prefix frontend run format:check   # or `run format` to fix
+npm --prefix frontend test
+npm --prefix frontend run build
+```
+
+Start the API first so the dev server proxy has a backend.

@@ -1,0 +1,57 @@
+import { useEffect, useState } from "react";
+import { getPairs } from "./api/client";
+import type { Pair } from "./api/types";
+
+export const DISCLAIMER =
+  "Possible causes are sources published before or during a move, not confirmed causes. Not investment advice.";
+
+export default function App() {
+  const [pairs, setPairs] = useState<Pair[]>([]);
+  const [selected, setSelected] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPairs().then(
+      (loaded) => {
+        if (cancelled) return;
+        setPairs(loaded);
+        setSelected((current) => current || loaded[0]?.symbol || "");
+      },
+      (err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load pairs");
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <h1>why-it-moved</h1>
+        <label>
+          Pair{" "}
+          <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+            {pairs.map((pair) => (
+              <option key={pair.symbol} value={pair.symbol}>
+                {pair.symbol}
+              </option>
+            ))}
+          </select>
+        </label>
+      </header>
+      <main className="app-main">
+        {error && <p role="alert">{error}</p>}
+        <section className="placeholder" aria-label="Chart">
+          Chart for {selected || "…"} (coming soon)
+        </section>
+        <section className="placeholder" aria-label="Moves">
+          Moves panel (coming soon)
+        </section>
+      </main>
+      <footer className="app-footer">{DISCLAIMER}</footer>
+    </div>
+  );
+}

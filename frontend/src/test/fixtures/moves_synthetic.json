@@ -1,0 +1,16 @@
+[
+  {
+    "id": "move-1",
+    "pair": "BTC-USDT",
+    "kind": "price_volume",
+    "status": "closed",
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-01T00:05:00Z",
+    "direction": "up",
+    "price_change_pct": "2.5",
+    "peak_price_score": "6.1",
+    "peak_volume_score": "4.2",
+    "peak_window_minutes": 5,
+    "counts": { "possible_causes": 1, "later_coverage": 1, "unknown_time": 0, "market_context": 0 }
+  }
+]
