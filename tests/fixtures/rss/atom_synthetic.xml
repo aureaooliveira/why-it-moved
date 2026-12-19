@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Synthetic Atom</title><id>urn:x</id><updated>2024-01-01T12:00:00Z</updated>
+<entry><title>Ethereum upgrade scheduled</title><id>urn:1</id><link href="https://atom.example/eth-upgrade"/><summary>ETH network upgrade.</summary><updated>2024-01-01T11:00:00Z</updated></entry>
+</feed>

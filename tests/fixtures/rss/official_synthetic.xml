@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Synthetic Status</title><link>https://status.example/</link><description>x</description>
+<item><title>SOL-USD trading paused</title><link>https://status.example/incidents/1</link><description>Maintenance on SOL.</description><pubDate>Mon, 01 Jan 2024 06:00:00 -0500</pubDate></item>
+</channel></rss>
