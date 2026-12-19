@@ -1,0 +1,18 @@
+{
+  "id": "move-2",
+  "pair": "BTC-USDT",
+  "kind": "price",
+  "status": "open",
+  "start": "2026-01-01T00:02:30Z",
+  "end": "2026-01-01T00:03:00Z",
+  "direction": "down",
+  "price_change_pct": "-1.2",
+  "peak_price_score": "5.5",
+  "peak_volume_score": "1.1",
+  "peak_window_minutes": 1,
+  "possible_causes": [],
+  "later_coverage": [],
+  "unknown_time": [],
+  "market_context": [],
+  "note": "Possible causes are sources published before or during the move. They are not confirmed causes. This is not investment advice."
+}

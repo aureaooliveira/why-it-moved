@@ -11,6 +11,15 @@ vi.mock("./components/PriceChart", () => ({
   default: ({ pair }: { pair: string }) => <div data-testid="price-chart">{pair}</div>,
 }));
 
+vi.mock("./components/MovesList", () => ({
+  default: ({ onSelect }: { onSelect: (id: string) => void }) => (
+    <button onClick={() => onSelect("move-1")}>select move</button>
+  ),
+}));
+vi.mock("./components/MoveDetail", () => ({
+  default: ({ moveId }: { moveId: string }) => <div data-testid="move-detail">{moveId}</div>,
+}));
+
 beforeEach(() => {
   vi.mocked(client.getPairs).mockResolvedValue(pairs as Pair[]);
 });
@@ -31,6 +40,12 @@ describe("App", () => {
     await userEvent.selectOptions(select, "ETH-USDT");
     expect(select).toHaveValue("ETH-USDT");
     expect(screen.getByTestId("price-chart")).toHaveTextContent("ETH-USDT");
+  });
+
+  it("shows the detail of the selected move", async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "select move" }));
+    expect(screen.getByTestId("move-detail")).toHaveTextContent("move-1");
   });
 
   it("renders the footer disclaimer", () => {
