@@ -1,6 +1,10 @@
+import asyncio
+from typing import cast
+
 import pytest
 
-from whyitmoved.cli import build_runner, main
+from whyitmoved.cli import build_runner, main, serve_together
+from whyitmoved.runtime.bus import LiveBus
 from whyitmoved.runtime.runner import Runner
 from whyitmoved.settings import DatabaseSettings, Settings
 from whyitmoved.storage.db import DatabaseNotConfiguredError
@@ -37,3 +41,74 @@ def test_run_without_database_url_exits_with_an_error(
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert main(["run"]) == 2
     assert "DATABASE_URL" in capsys.readouterr().err
+
+
+def test_serve_help(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["serve", "--help"])
+    assert exc.value.code == 0
+    assert "one process" in capsys.readouterr().out
+
+
+def test_serve_without_database_url_exits_with_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert main(["serve"]) == 2
+    assert "DATABASE_URL" in capsys.readouterr().err
+
+
+class FakeRunner:
+    def __init__(self, ends_first: bool = False, fail: bool = False) -> None:
+        self.stopped = asyncio.Event()
+        self.ends_first = ends_first
+        self.fail = fail
+
+    def stop(self) -> None:
+        self.stopped.set()
+
+    async def run(self) -> None:
+        if self.fail:
+            raise RuntimeError("runner failed")
+        if not self.ends_first:
+            await self.stopped.wait()
+
+
+class FakeServer:
+    def __init__(self, ends_first: bool = False) -> None:
+        self.should_exit = False
+        self.ends_first = ends_first
+        self.finished = False
+
+    async def serve(self) -> None:
+        while not self.should_exit and not self.ends_first:
+            await asyncio.sleep(0.005)
+        self.finished = True
+
+
+async def test_serve_together_stops_the_server_when_the_runner_ends() -> None:
+    runner, server = FakeRunner(ends_first=True), FakeServer()
+    await serve_together(cast(Runner, runner), server)
+    assert server.finished
+    assert server.should_exit
+
+
+async def test_serve_together_stops_the_runner_when_the_server_ends() -> None:
+    runner, server = FakeRunner(), FakeServer(ends_first=True)
+    await serve_together(cast(Runner, runner), server)
+    assert runner.stopped.is_set()
+
+
+async def test_serve_together_propagates_a_runner_failure() -> None:
+    server = FakeServer()
+    with pytest.raises(RuntimeError, match="runner failed"):
+        await serve_together(cast(Runner, FakeRunner(fail=True)), server)
+    assert server.finished
+
+
+async def test_build_runner_shares_the_given_bus() -> None:
+    bus = LiveBus()
+    settings = Settings(database=DatabaseSettings(url="postgresql://u:p@127.0.0.1:1/none"))
+    runner, close = build_runner(settings, bus)
+    assert runner._bus is bus
+    await close()

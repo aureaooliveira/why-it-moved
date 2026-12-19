@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from whyitmoved.domain import Candle, Move, Pair, Source
+from whyitmoved.domain import Attribution, Candle, Move, Pair, Source
 
 NOTE = (
     "Possible causes are sources published before or during the move. "
@@ -75,6 +75,13 @@ class GroupCounts(BaseModel):
     later_coverage: int
     unknown_time: int
     market_context: int
+
+
+_GROUPS = ("possible_causes", "later_coverage", "unknown_time", "market_context")
+
+
+def group_counts(attribution: Attribution | None) -> GroupCounts:
+    return GroupCounts(**{g: len(getattr(attribution, g)) if attribution else 0 for g in _GROUPS})
 
 
 class MoveOut(BaseModel):
@@ -144,3 +151,11 @@ class MoveDetail(MoveOut):
     unknown_time: list[SourceEntryOut]
     market_context: list[SourceEntryOut]
     note: str
+
+
+class LiveCandleOut(CandleOut):
+    pair: str
+
+    @classmethod
+    def build_live(cls, c: Candle) -> LiveCandleOut:
+        return cls(pair=str(c.pair), **CandleOut.build(c).model_dump())

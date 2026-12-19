@@ -7,9 +7,11 @@ import asyncio
 import logging
 import sys
 from collections.abc import Awaitable, Callable, Sequence
+from typing import Protocol
 
 from fastapi import FastAPI
 
+from whyitmoved.runtime.bus import LiveBus
 from whyitmoved.runtime.runner import Runner
 from whyitmoved.settings import Settings, SettingsError, load_settings
 from whyitmoved.storage.db import DatabaseNotConfiguredError, create_engine
@@ -35,7 +37,9 @@ def build_api_app(settings: Settings) -> FastAPI:
     return create_app(settings, repos)
 
 
-def build_runner(settings: Settings) -> tuple[Runner, Callable[[], Awaitable[None]]]:
+def build_runner(
+    settings: Settings, bus: LiveBus | None = None
+) -> tuple[Runner, Callable[[], Awaitable[None]]]:
     """Build the live runner with the real components, without opening any connection.
 
     Returns the runner and a coroutine function that closes the database and HTTP clients.
@@ -45,7 +49,6 @@ def build_runner(settings: Settings) -> tuple[Runner, Callable[[], Awaitable[Non
     from whyitmoved.exchanges import get_adapter
     from whyitmoved.ingest.stream import TradeStream
     from whyitmoved.ingest.websockets_connector import WebsocketsConnector
-    from whyitmoved.runtime.bus import LiveBus
     from whyitmoved.runtime.runner import RunnerRepositories, SystemClock
     from whyitmoved.sources.collector import SourceCollector
     from whyitmoved.sources.http import HttpxFeedFetcher
@@ -81,7 +84,7 @@ def build_runner(settings: Settings) -> tuple[Runner, Callable[[], Awaitable[Non
         MoveDetector(settings.detector),
         SourceCollector(registry, fetcher, AssetMatcher.from_file(), repos.sources, settings),
         repos,
-        LiveBus(),
+        bus or LiveBus(),
         SystemClock(),
     )
 
@@ -100,6 +103,44 @@ async def run_live(settings: Settings) -> None:
         await close()
 
 
+class ApiServer(Protocol):
+    should_exit: bool
+
+    async def serve(self) -> None: ...
+
+
+async def serve_together(runner: Runner, server: ApiServer) -> None:
+    """Run the runner and the API server in this loop; when one ends, stop the other."""
+    runner_task = asyncio.create_task(runner.run(), name="runner")
+    server_task = asyncio.create_task(server.serve(), name="api")
+    try:
+        await asyncio.wait({runner_task, server_task}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        runner.stop()
+        server.should_exit = True
+        results = await asyncio.gather(runner_task, server_task, return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+
+
+async def run_serve(settings: Settings, host: str, port: int) -> None:
+    import uvicorn
+
+    from whyitmoved.api.app import Repositories, create_app
+
+    bus = LiveBus()
+    runner, close = build_runner(settings, bus)
+    repos = runner.repos
+    api_repos = Repositories(repos.candles, repos.moves, repos.sources, repos.attributions)
+    app = create_app(settings, api_repos, bus=bus)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
+    try:
+        await serve_together(runner, server)
+    finally:
+        await close()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="whyitmoved")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -108,6 +149,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     api.add_argument("--port", type=int, default=8000)
     live = "run the live pipeline: ingest, detect, attribute and store"
     sub.add_parser("run", help=live, description=live)
+    serve = "run the live pipeline and the HTTP/WebSocket API in one process"
+    serve_parser = sub.add_parser("serve", help=serve, description=serve)
+    serve_parser.add_argument("--host", default="127.0.0.1")
+    serve_parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
 
     if args.command == "api":
@@ -118,6 +163,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
         try:
             asyncio.run(run_live(load_settings()))
+        except (SettingsError, DatabaseNotConfiguredError) as exc:
+            print(f"whyitmoved: {exc}", file=sys.stderr)
+            return 2
+    elif args.command == "serve":
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+        try:
+            asyncio.run(run_serve(load_settings(), args.host, args.port))
         except (SettingsError, DatabaseNotConfiguredError) as exc:
             print(f"whyitmoved: {exc}", file=sys.stderr)
             return 2

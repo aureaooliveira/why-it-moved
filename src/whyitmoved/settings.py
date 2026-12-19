@@ -74,6 +74,7 @@ class DatabaseSettings:
 @dataclass(frozen=True, slots=True)
 class ApiSettings:
     cors_origins: tuple[str, ...] = ("http://localhost:5173",)
+    live_ping_seconds: float = 30.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +151,7 @@ def _parse_strs(var: str, raw: str) -> tuple[str, ...]:
 _PARSERS: dict[tuple[str, str], Callable[[str, str], Any]] = {
     ("market", "pairs"): _parse_pairs,
     ("api", "cors_origins"): _parse_strs,
+    ("api", "live_ping_seconds"): _parse_float,
     ("detector", "windows_minutes"): _parse_ints,
     ("detector", "price_score_threshold"): _parse_float,
     ("detector", "volume_score_threshold"): _parse_float,

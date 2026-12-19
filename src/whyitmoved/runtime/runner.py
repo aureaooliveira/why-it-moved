@@ -84,6 +84,10 @@ class Runner:
         self._candle_lock = asyncio.Lock()
         self._stop = asyncio.Event()
 
+    @property
+    def repos(self) -> RunnerRepositories:
+        return self._repos
+
     # ------------------------------------------------------------------ lifecycle
 
     def stop(self) -> None:

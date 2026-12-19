@@ -11,7 +11,9 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from whyitmoved.api import schemas
-from whyitmoved.domain import Attribution, AttributionEntry, Pair
+from whyitmoved.api.live import register_live
+from whyitmoved.domain import AttributionEntry, Pair
+from whyitmoved.runtime.bus import LiveBus
 from whyitmoved.settings import Settings
 from whyitmoved.storage.repositories import (
     AttributionRepository,
@@ -41,16 +43,11 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def _counts(attribution: Attribution | None) -> schemas.GroupCounts:
-    return schemas.GroupCounts(
-        **{g: len(getattr(attribution, g)) if attribution else 0 for g in _GROUPS}
-    )
-
-
 def create_app(
     settings: Settings,
     repos: Repositories,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    bus: LiveBus | None = None,
 ) -> FastAPI:
     app = FastAPI(title="why-it-moved API", version="0.1.0")
     app.add_middleware(
@@ -111,7 +108,7 @@ def create_app(
         )
         items = []
         for move in found:
-            counts = _counts(await repos.attributions.get(move.id))
+            counts = schemas.group_counts(await repos.attributions.get(move.id))
             items.append(
                 schemas.MoveListItem(**schemas.MoveOut.build(move).model_dump(), counts=counts)
             )
@@ -138,4 +135,5 @@ def create_app(
             **schemas.MoveOut.build(move).model_dump(), **groups, note=schemas.NOTE
         )
 
+    register_live(app, settings, bus)
     return app
