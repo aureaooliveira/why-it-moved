@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Edge</title><link>https://edge.example/</link><description>x</description>
+<item><title>Date only</title><link>https://edge.example/date-only</link><pubDate>2024-01-01</pubDate></item>
+<item><title>No timezone</title><link>https://edge.example/no-tz</link><pubDate>2024-01-01T10:00:00</pubDate></item>
+<item><title>Future</title><link>https://edge.example/future</link><pubDate>Mon, 01 Jan 2024 13:00:00 GMT</pubDate></item>
+<item><title>Missing</title><link>https://edge.example/missing</link></item>
+<item><title>Unparseable</title><link>https://edge.example/bad</link><pubDate>sometime last week</pubDate></item>
+</channel></rss>

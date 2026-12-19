@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Synthetic News</title><link>https://news.example/</link><description>x</description>
+<item><title>Bitcoin jumps as ETF demand grows</title><link>https://news.example/btc-etf?utm_source=rss&amp;id=7#top</link><description>&lt;p&gt;&lt;b&gt;BTC&lt;/b&gt; rose &amp;amp; held gains.&lt;/p&gt;</description><pubDate>Mon, 01 Jan 2024 10:00:00 +0200</pubDate></item>
+<item><title>Crypto market slides across the board</title><link>https://news.example/market-slide</link><description>Broad selloff.</description><pubDate>Mon, 01 Jan 2024 09:30:00 GMT</pubDate></item>
+</channel></rss>
