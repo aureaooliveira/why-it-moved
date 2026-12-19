@@ -50,6 +50,12 @@ jobs:
           token: ${{ secrets.PIPELINE_TOKEN }}
           fetch-depth: 20
 
+      - name: Check the pipeline token before the agent runs
+        env:
+          PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/preflight.sh
+
       - name: Update the docs with Claude
         uses: anthropics/claude-code-action@v1
         with:

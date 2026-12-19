@@ -7,7 +7,15 @@ set -euo pipefail
 # Commits are authored by the repository owner. No agent identity, no co-author trailer.
 COMMIT_AUTHOR_NAME="${COMMIT_AUTHOR_NAME:-Áurea Oliveira}"
 COMMIT_AUTHOR_EMAIL="${COMMIT_AUTHOR_EMAIL:-aureasoliveiraa@gmail.com}"
-: "${PUSH_TOKEN:?}" "${SOURCE_SHA:?}"
+
+# Push with PIPELINE_TOKEN explicitly. The Claude action leaves a git credential helper
+# that answers with GH_TOKEN (the read-only default token), so pushes must not rely on
+# the checkout's stored credentials.
+push_branch() {
+  git -c credential.helper= -c "http.https://github.com/.extraheader=" \
+    push -q "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+}
+: "${PUSH_TOKEN:?}" "${GH_REPO:?}" "${SOURCE_SHA:?}"
 
 changed=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v '^\.agent/' || true)
 if [ -z "$changed" ]; then
@@ -28,9 +36,9 @@ branch="docs/agent-$short"
 git switch -q -c "$branch"
 git config user.name "$COMMIT_AUTHOR_NAME"
 git config user.email "$COMMIT_AUTHOR_EMAIL"
-git add -A -- README.md CHANGELOG.md docs
+git add -A  # only docs changes are left at this point
 git commit -q -m "docs: update for $short"
-git push -q -u origin "$branch"
+push_branch "$branch"
 GH_TOKEN="$PUSH_TOKEN" gh pr create --base main --head "$branch" \
   --title "docs: update for $short" \
   --body "Documentation update for commit $SOURCE_SHA, written by the documenter agent." \
