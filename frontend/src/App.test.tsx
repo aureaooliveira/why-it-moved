@@ -7,6 +7,9 @@ import type { Pair } from "./api/types";
 import pairs from "./test/fixtures/pairs_synthetic.json";
 
 vi.mock("./api/client");
+vi.mock("./components/PriceChart", () => ({
+  default: ({ pair }: { pair: string }) => <div data-testid="price-chart">{pair}</div>,
+}));
 
 beforeEach(() => {
   vi.mocked(client.getPairs).mockResolvedValue(pairs as Pair[]);
@@ -27,7 +30,7 @@ describe("App", () => {
     expect(select).toHaveValue("BTC-USDT");
     await userEvent.selectOptions(select, "ETH-USDT");
     expect(select).toHaveValue("ETH-USDT");
-    expect(screen.getByLabelText("Chart")).toHaveTextContent("ETH-USDT");
+    expect(screen.getByTestId("price-chart")).toHaveTextContent("ETH-USDT");
   });
 
   it("renders the footer disclaimer", () => {

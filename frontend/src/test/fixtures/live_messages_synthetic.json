@@ -1,0 +1,60 @@
+{
+  "candle": {
+    "type": "candle",
+    "data": {
+      "pair": "BTC-USDT",
+      "minute_start": "2026-01-01T00:02:00Z",
+      "open": "101.9",
+      "high": "103",
+      "low": "101.5",
+      "close": "102.5",
+      "volume": "8.25",
+      "trade_count": 30
+    }
+  },
+  "move": {
+    "type": "move",
+    "data": {
+      "id": "move-2",
+      "pair": "BTC-USDT",
+      "kind": "price",
+      "status": "open",
+      "start": "2026-01-01T00:02:30Z",
+      "end": "2026-01-01T00:03:00Z",
+      "direction": "down",
+      "price_change_pct": "-1.2",
+      "peak_price_score": "5.5",
+      "peak_volume_score": "1.1",
+      "peak_window_minutes": 1,
+      "counts": {
+        "possible_causes": 0,
+        "later_coverage": 0,
+        "unknown_time": 0,
+        "market_context": 0
+      }
+    }
+  },
+  "move_closed": {
+    "type": "move",
+    "data": {
+      "id": "move-2",
+      "pair": "BTC-USDT",
+      "kind": "price",
+      "status": "closed",
+      "start": "2026-01-01T00:02:30Z",
+      "end": "2026-01-01T00:04:00Z",
+      "direction": "down",
+      "price_change_pct": "-1.5",
+      "peak_price_score": "5.9",
+      "peak_volume_score": "1.1",
+      "peak_window_minutes": 1,
+      "counts": {
+        "possible_causes": 0,
+        "later_coverage": 0,
+        "unknown_time": 0,
+        "market_context": 0
+      }
+    }
+  },
+  "lagged": { "type": "lagged", "dropped": 3 }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getPairs } from "./api/client";
 import type { Pair } from "./api/types";
+import PriceChart from "./components/PriceChart";
 
 export const DISCLAIMER =
   "Possible causes are sources published before or during a move, not confirmed causes. Not investment advice.";
@@ -8,6 +9,7 @@ export const DISCLAIMER =
 export default function App() {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [selected, setSelected] = useState("");
+  const [, setSelectedMove] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,8 +46,12 @@ export default function App() {
       </header>
       <main className="app-main">
         {error && <p role="alert">{error}</p>}
-        <section className="placeholder" aria-label="Chart">
-          Chart for {selected || "…"} (coming soon)
+        <section aria-label="Chart">
+          {selected ? (
+            <PriceChart pair={selected} onSelectMove={setSelectedMove} />
+          ) : (
+            <p>Loading pairs…</p>
+          )}
         </section>
         <section className="placeholder" aria-label="Moves">
           Moves panel (coming soon)
