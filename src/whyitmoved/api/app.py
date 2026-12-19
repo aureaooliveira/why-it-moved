@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from whyitmoved.api import schemas
 from whyitmoved.api.live import register_live
@@ -41,6 +43,23 @@ def _utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def _mount_frontend(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built frontend at ``/`` with an SPA fallback; ``/api`` routes keep priority."""
+    index = static_dir / "index.html"
+    if not index.is_file():
+        return
+    root = static_dir.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def frontend(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "not found")
+        candidate = (root / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(root):
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 def create_app(
@@ -136,4 +155,5 @@ def create_app(
         )
 
     register_live(app, settings, bus)
+    _mount_frontend(app, Path(settings.api.static_dir))
     return app
