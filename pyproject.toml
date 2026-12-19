@@ -4,11 +4,14 @@ version = "0.1.0"
 description = "Live crypto market monitor that flags unusual moves and links them to their possible causes."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "websockets>=17.4",
+]
 
 [dependency-groups]
 dev = [
   "pytest>=8.3",
+  "pytest-asyncio>=1.5.0",
   "ruff>=0.8",
 ]
 
@@ -28,3 +31,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
