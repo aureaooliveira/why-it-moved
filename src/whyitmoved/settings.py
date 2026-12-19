@@ -72,6 +72,11 @@ class DatabaseSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ApiSettings:
+    cors_origins: tuple[str, ...] = ("http://localhost:5173",)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     market: MarketSettings = field(default_factory=MarketSettings)
     detector: DetectorSettings = field(default_factory=DetectorSettings)
@@ -80,6 +85,7 @@ class Settings:
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     source: SourceSettings = field(default_factory=SourceSettings)
     database: DatabaseSettings = field(default_factory=DatabaseSettings)
+    api: ApiSettings = field(default_factory=ApiSettings)
 
 
 def variable_name(group: str, name: str) -> str:
@@ -137,8 +143,13 @@ def _parse_str(var: str, raw: str) -> str:
     return raw.strip()
 
 
+def _parse_strs(var: str, raw: str) -> tuple[str, ...]:
+    return tuple(p.strip() for p in _split(var, raw))
+
+
 _PARSERS: dict[tuple[str, str], Callable[[str, str], Any]] = {
     ("market", "pairs"): _parse_pairs,
+    ("api", "cors_origins"): _parse_strs,
     ("detector", "windows_minutes"): _parse_ints,
     ("detector", "price_score_threshold"): _parse_float,
     ("detector", "volume_score_threshold"): _parse_float,
