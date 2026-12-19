@@ -1,0 +1,51 @@
+name: Update docs
+
+# After each merge to main, the documenter agent updates README, CHANGELOG and docs/.
+# Its PR goes through the same review and auto-merge. Docs-only merges do not re-trigger it.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+concurrency:
+  group: agent-docs
+  cancel-in-progress: false
+
+jobs:
+  document:
+    name: document
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PIPELINE_TOKEN }}
+          fetch-depth: 2
+
+      - name: Update the docs with Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Commit ${{ github.sha }} was just merged into main.
+            Update the documentation so it matches the code, following your agent instructions.
+          claude_args: |
+            --agent documenter
+            --max-turns 40
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
+
+      - name: Open the docs pull request
+        env:
+          GH_REPO: ${{ github.repository }}
+          PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: bash scripts/finish_docs.sh

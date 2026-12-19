@@ -1,0 +1,85 @@
+name: Fix review findings
+
+# Started by the review workflow when the reviewer requests changes.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: agent-editing
+  cancel-in-progress: false
+
+env:
+  PR: ${{ inputs.pr }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  fix:
+    name: fix
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PIPELINE_TOKEN }}
+          fetch-depth: 0
+
+      - name: Check out the PR branch and gather the review
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          branch=$(gh pr view "$PR" --json headRefName --jq .headRefName)
+          git switch "$branch"
+          mkdir -p .agent
+          gh pr view "$PR" --json number,title,body > .agent/pr.json
+          gh pr view "$PR" --json comments \
+            --jq '[.comments[].body | select(contains("<!-- agent-review -->"))] | last' > .agent/review.md
+          issue="${branch#agent/issue-}"
+          if [[ "$issue" =~ ^[0-9]+$ ]]; then
+            gh issue view "$issue" --json number,title,body,comments > .agent/issue.json
+          fi
+
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+
+      - name: Fix with Claude
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Address the latest agent review on pull request #${{ inputs.pr }}.
+            The review is in .agent/review.md, the PR in .agent/pr.json and the issue in .agent/issue.json.
+            Follow your agent instructions and CLAUDE.md.
+            Do not commit or push: the workflow does that after you finish.
+          claude_args: |
+            --agent implementer
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(uv run:*),Bash(uv sync:*),Bash(uv add:*),Bash(uv lock:*),Bash(git status:*),Bash(git diff:*)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","blocked"]},"title":{"type":"string"},"summary":{"type":"string"},"tests":{"type":"string"},"blocker":{"type":"string"}},"required":["status","title","summary","tests"]}'
+
+      - name: Commit and push the fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: bash scripts/finish_implementation.sh fix "$PR"
+
+      - name: Flag the PR if the run failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr edit "$PR" --add-label needs-human
+          gh pr comment "$PR" --body "The fix run failed: $RUN_URL"

@@ -1,0 +1,56 @@
+name: Dispatcher
+
+# Picks the next issue the owner approved and starts the implementer, one issue at a time.
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: write
+
+concurrency:
+  group: dispatcher
+  cancel-in-progress: false
+
+env:
+  OWNER_LOGIN: aureaooliveira
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  release:
+    name: release
+    if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'agent/issue-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release the issue of a closed agent PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          issue="${BRANCH#agent/issue-}"
+          gh issue edit "$issue" --remove-label in-progress || true
+          if [ "$MERGED" != "true" ]; then
+            gh issue edit "$issue" --add-label needs-human
+            gh issue comment "$issue" --body "The agent PR was closed without merging. This issue is back with @${OWNER_LOGIN}."
+          fi
+
+  dispatch:
+    name: dispatch
+    needs: [release]
+    if: always() && (github.event_name != 'issues' || github.event.label.name == 'approved')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the next approved issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/dispatch_next.sh

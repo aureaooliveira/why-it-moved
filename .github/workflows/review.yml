@@ -1,0 +1,84 @@
+name: Agent review
+
+# The reviewer agent reads every agent PR. Its verdict is the required "agent-review" check:
+# approve enables auto-merge; request_changes starts the fix workflow.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: agent-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  OWNER_LOGIN: aureaooliveira
+  GH_REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+
+jobs:
+  agent-review:
+    name: agent-review
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'agent-pr')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+
+      - name: Gather the review context
+        id: context
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          mkdir -p .agent
+          gh pr view "$PR" --json number,title,body,headRefName > .agent/pr.json
+          git diff "origin/${BASE}...HEAD" > .agent/diff.patch
+          git diff --name-only "origin/${BASE}...HEAD" \
+            | grep -E '^(\.github/|\.claude/|scripts/|CLAUDE\.md$)' > .agent/protected.txt || true
+          issue="${BRANCH#agent/issue-}"
+          if [[ "$issue" =~ ^[0-9]+$ ]]; then
+            gh issue view "$issue" --json number,title,body > .agent/issue.json
+          fi
+          rounds=$(gh pr view "$PR" --json comments \
+            --jq '[.comments[].body | select(contains("<!-- agent-review -->"))] | length')
+          echo "rounds=$rounds" >> "$GITHUB_OUTPUT"
+
+      - name: Review with Claude
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} of this repository.
+            The PR is in .agent/pr.json, the issue it implements (if any) in .agent/issue.json,
+            and the full diff in .agent/diff.patch. The code is checked out at the PR head.
+            Follow your agent instructions and CLAUDE.md, then return your verdict.
+          claude_args: |
+            --agent reviewer
+            --max-turns 60
+            --allowedTools "Read,Glob,Grep,Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","request_changes"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","nit"]},"file":{"type":"string"},"line":{"type":"integer"},"comment":{"type":"string"}},"required":["severity","file","comment"]}}},"required":["verdict","summary","findings"]}'
+
+      - name: Publish the verdict
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+          ROUNDS: ${{ steps.context.outputs.rounds }}
+        run: bash scripts/publish_review.sh
