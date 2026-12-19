@@ -18,7 +18,7 @@ why-it-moved is built by four AI agents running in GitHub Actions. The owner's o
 - Agents never run git or open PRs themselves; deterministic scripts in `scripts/` do.
 - Agent changes to `.github/`, `.claude/`, `scripts/` or `CLAUDE.md` are blocked, so agents cannot weaken their own gates.
 - The reviewer runs in a separate job with read-only tools and never sees the implementer's conversation.
-- Issues labelled `core` are never picked up: the owner writes those herself.
+- Issues labelled `core` are never picked up: the owner writes those herself. In v1 no issue uses `core`: the pipeline implements everything (see [ADR 0002](decisions/0002-v1-decisions.md)).
 - Before an agent runs, a preflight check (`scripts/preflight.sh`) confirms that `PIPELINE_TOKEN` can push and use the API. A bad token fails fast.
 - Scripts push agent branches with `PIPELINE_TOKEN` explicitly, never with stored credentials.
 - If a run fails after the agent worked, its changes are saved as a patch artifact (`agent-work-<run id>`) for 14 days.
