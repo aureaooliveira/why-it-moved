@@ -1,78 +1,85 @@
 name: Update docs
 
-# After each merge to main, the documenter agent updates README, CHANGELOG and docs/.
-# Its PR goes through the same review and auto-merge. Docs-only merges do not re-trigger it.
-# The Claude action does not run on push events, so the push job only starts a
-# workflow_dispatch run of this same workflow, where the agent runs.
+# Once a day, the documenter agent updates README, CHANGELOG and docs/ for everything
+# merged into main since the last documentation update. Days with no new code cost nothing:
+# the agent only runs when there are new non-docs commits.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "CHANGELOG.md"
-      - "docs/**"
+  schedule:
+    - cron: "13 2 * * *" # 23:13 in São Paulo
   workflow_dispatch:
-    inputs:
-      sha:
-        description: Commit on main to document (defaults to the latest)
-        required: false
 
 permissions:
   contents: read
+  pull-requests: read
   id-token: write
-  actions: write
+  actions: read
+
+concurrency:
+  group: agent-docs
+  cancel-in-progress: false
 
 jobs:
-  trigger:
-    name: trigger
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Start the documenter
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: gh workflow run docs.yml --ref main -f sha="${{ github.sha }}"
-
   document:
     name: document
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    concurrency:
-      group: agent-docs
-      cancel-in-progress: false
     env:
-      SOURCE_SHA: ${{ inputs.sha || github.sha }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
         with:
           token: ${{ secrets.PIPELINE_TOKEN }}
-          fetch-depth: 20
+          fetch-depth: 0
+
+      - name: Find what changed since the last docs update
+        id: range
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh pr list --state open --label docs --json number --jq 'length')" -gt 0 ]; then
+            echo "A docs PR is still open; skipping today."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          base=$(git log --format=%H --grep='^docs: update' -n 1 || true)
+          range="${base:+$base..}HEAD"
+          # Commits since then that changed something other than the docs themselves.
+          commits=$(git log --format='%h %s' "$range" -- . ':(exclude)README.md' ':(exclude)CHANGELOG.md' ':(exclude)docs')
+          if [ -z "$commits" ]; then
+            echo "No new code since the last docs update."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p .agent
+          printf '%s\n' "$commits" > .agent/commits.txt
+          echo "Commits to document:"; cat .agent/commits.txt
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "range=$range" >> "$GITHUB_OUTPUT"
 
       - name: Check the pipeline token before the agent runs
+        if: steps.range.outputs.run == 'true'
         env:
           PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
-          GH_REPO: ${{ github.repository }}
         run: bash scripts/preflight.sh
 
       - name: Update the docs with Claude
+        if: steps.range.outputs.run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Started by another workflow of this repository through the default token.
           allowed_bots: github-actions
           prompt: |
-            Commit ${{ env.SOURCE_SHA }} was just merged into main.
+            These commits were merged into main since the last documentation update
+            (git range ${{ steps.range.outputs.range }}); the list is in .agent/commits.txt.
             Update the documentation so it matches the code, following your agent instructions.
-            Use `git show ${{ env.SOURCE_SHA }}` to see what changed.
+            Use `git show <commit>` to see each change. Cover all of them in one pass.
           claude_args: |
             --agent documenter
-            --max-turns 40
+            --max-turns 60
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
 
       - name: Open the docs pull request
+        if: steps.range.outputs.run == 'true'
         env:
-          GH_REPO: ${{ github.repository }}
           PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
         run: bash scripts/finish_docs.sh
