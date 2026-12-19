@@ -71,18 +71,26 @@ jobs:
           mkdir -p .agent
           gh pr view "$PR" --json number,title,body,headRefName > .agent/pr.json
           git diff "origin/${BASE}...HEAD" > .agent/diff.patch
-          git diff --name-only "origin/${BASE}...HEAD" \
-            | grep -E '^(\.github/|\.claude/|scripts/|CLAUDE\.md$)' > .agent/protected.txt || true
+          git diff --name-only "origin/${BASE}...HEAD" > .agent/changed.txt
+          grep -E '^(\.github/|\.claude/|scripts/|CLAUDE\.md$)' .agent/changed.txt > .agent/protected.txt || true
           issue="${BRANCH#agent/issue-}"
           if [[ "$issue" =~ ^[0-9]+$ ]]; then
             gh issue view "$issue" --json number,title,body > .agent/issue.json
           fi
+          # PRs from the documenter that only touch docs merge without an AI review.
+          docs_only=false
+          if [[ "$BRANCH" == docs/agent-* ]] && [ -s .agent/changed.txt ] \
+            && ! grep -qvE '^(README\.md|CHANGELOG\.md|docs/)' .agent/changed.txt; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           rounds=$(gh pr view "$PR" --json comments \
             --jq '[.comments[].body | select(contains("<!-- agent-review -->"))] | length')
           echo "rounds=$rounds" >> "$GITHUB_OUTPUT"
 
       - name: Review with Claude
         id: claude
+        if: steps.context.outputs.docs_only != 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -104,4 +112,5 @@ jobs:
           PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
           RESULT: ${{ steps.claude.outputs.structured_output }}
           ROUNDS: ${{ steps.context.outputs.rounds }}
+          DOCS_ONLY: ${{ steps.context.outputs.docs_only }}
         run: bash scripts/publish_review.sh

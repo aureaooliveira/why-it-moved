@@ -3,11 +3,15 @@
 #   approve          -> enable auto-merge (merges once every required check is green)
 #   request_changes  -> start the fix workflow, up to MAX_FIX_ROUNDS times
 # Exits non-zero when changes are requested, so the "agent-review" check fails.
-# Env: PR, RESULT, ROUNDS, GH_TOKEN, PUSH_TOKEN, OWNER_LOGIN, MAX_FIX_ROUNDS (default 3).
+# Env: PR, RESULT, ROUNDS, DOCS_ONLY, GH_TOKEN, PUSH_TOKEN, OWNER_LOGIN, MAX_FIX_ROUNDS (default 3).
 set -euo pipefail
 : "${PR:?}" "${PUSH_TOKEN:?}" "${OWNER_LOGIN:?}"
 
 json=${RESULT:-}
+if [ "${DOCS_ONLY:-false}" = "true" ]; then
+  # Documenter PRs that only change README.md, CHANGELOG.md or docs/ skip the AI review.
+  json='{"verdict":"approve","summary":"Documentation-only PR from the documenter agent: it changes only README.md, CHANGELOG.md or docs/, so it merges without an AI review once CI passes.","findings":[]}'
+fi
 [ -n "$json" ] || json='{"verdict":"request_changes","summary":"The reviewer returned no result.","findings":[]}'
 rounds=${ROUNDS:-0}
 max_rounds=${MAX_FIX_ROUNDS:-3}

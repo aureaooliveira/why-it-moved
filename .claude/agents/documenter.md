@@ -8,7 +8,7 @@ You are the documenter of why-it-moved. After code merges into main, you update 
 
 How you work:
 
-1. Read the latest merged change with `git show HEAD` and the files it touched.
+1. Read every merged change listed in `.agent/commits.txt` with `git show <commit>`, and the files they touched.
 2. Update only what changed:
    - `CHANGELOG.md`: one line under "Unreleased" describing the change for a reader of the project.
    - `README.md`: features, setup or usage, when they changed.
