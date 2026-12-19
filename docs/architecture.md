@@ -16,6 +16,17 @@ This is the planned design for v1. Sections marked "to decide" are open; the pla
 | Dashboard | Live chart with flagged moves and their sources. |
 | Eval harness | Replays past moves with known causes and scores attribution, for rules and for the LLM. |
 
+## Domain models
+
+`src/whyitmoved/domain.py` holds the shared models. It uses the standard library only and does no I/O.
+
+- Models: `Pair`, `Trade`, `Candle`, `Move`, `PublishTime`, `Source`, `AttributionEntry` and `Attribution`.
+- All are frozen dataclasses. They check their values on creation.
+- All datetimes are timezone-aware UTC. Prices and sizes are `Decimal`.
+- Every model has `to_dict` and `from_dict` for JSON. Datetimes are ISO strings ending in `Z`. Decimals are strings.
+- A `PublishTime` is known only when its precision is `exact`.
+- An `Attribution` has four groups for one move: possible causes, later coverage, unknown time and market context. Each entry carries its timing: before, during, after or unknown.
+
 ## Data flow
 
 1. Trades stream in and are normalised.
