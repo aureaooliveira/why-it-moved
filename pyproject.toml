@@ -5,6 +5,9 @@ description = "Live crypto market monitor that flags unusual moves and links the
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
+    "sqlalchemy[asyncio]>=2",
     "websockets>=17.4",
 ]
 
@@ -31,5 +34,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["db: needs the PostgreSQL server at DATABASE_URL"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
