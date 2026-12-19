@@ -1,0 +1,1 @@
+{"id": "move-btc-usd-synthetic-1", "pair": "BTC-USD", "kind": "price", "status": "closed", "start": "2026-01-01T12:00:00Z", "end": "2026-01-01T12:05:00Z", "direction": "up", "price_change_pct": "2.35", "peak_price_score": "6.1", "peak_volume_score": "3.2", "peak_window_minutes": 5}

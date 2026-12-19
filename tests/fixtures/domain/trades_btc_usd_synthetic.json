@@ -1,0 +1,5 @@
+[
+  {"exchange": "coinbase", "pair": "BTC-USD", "trade_id": "1001", "price": "50000.10", "size": "0.01500000", "side": "buy", "trade_time": "2026-01-01T12:00:01.250000Z", "received_time": "2026-01-01T12:00:01.400000Z"},
+  {"exchange": "coinbase", "pair": "BTC-USD", "trade_id": "1002", "price": "50010.00", "size": "0.25000000", "side": "sell", "trade_time": "2026-01-01T12:00:20Z", "received_time": "2026-01-01T12:00:20.100000Z"},
+  {"exchange": "coinbase", "pair": "BTC-USD", "trade_id": "1003", "price": "50120.55", "size": "0.10000000", "side": "buy", "trade_time": "2026-01-01T12:01:05Z", "received_time": "2026-01-01T12:01:05.200000Z"}
+]
