@@ -7,6 +7,7 @@ import asyncio
 import logging
 import sys
 from collections.abc import Awaitable, Callable, Sequence
+from pathlib import Path
 from typing import Protocol
 
 from fastapi import FastAPI
@@ -141,6 +142,23 @@ async def run_serve(settings: Settings, host: str, port: int) -> None:
         await close()
 
 
+def run_eval_command(cases_dir: Path, output: Path | None) -> int:
+    from whyitmoved.evals.cases import CaseError, load_cases
+    from whyitmoved.evals.report import format_summary, run_eval, write_report
+
+    try:
+        settings = load_settings()
+        report = run_eval(load_cases(cases_dir), settings.detector, settings.attribution)
+    except (SettingsError, CaseError) as exc:
+        print(f"whyitmoved: {exc}", file=sys.stderr)
+        return 2
+    print(format_summary(report))
+    if output is not None:
+        write_report(report, output)
+        print(f"report written to {output}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="whyitmoved")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -153,6 +171,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve_parser = sub.add_parser("serve", help=serve, description=serve)
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
+    eval_help = "replay labelled past moves and report attribution accuracy"
+    eval_parser = sub.add_parser("eval", help=eval_help, description=eval_help)
+    eval_parser.add_argument("--cases", type=Path, default=Path("evals/cases"))
+    eval_parser.add_argument("--output", type=Path, default=None, help="write the JSON report here")
     args = parser.parse_args(argv)
 
     if args.command == "api":
@@ -166,6 +188,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (SettingsError, DatabaseNotConfiguredError) as exc:
             print(f"whyitmoved: {exc}", file=sys.stderr)
             return 2
+    elif args.command == "eval":
+        return run_eval_command(args.cases, args.output)
     elif args.command == "serve":
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
         try:
