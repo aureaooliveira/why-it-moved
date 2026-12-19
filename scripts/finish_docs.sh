@@ -36,7 +36,7 @@ branch="docs/agent-$short"
 git switch -q -c "$branch"
 git config user.name "$COMMIT_AUTHOR_NAME"
 git config user.email "$COMMIT_AUTHOR_EMAIL"
-git add -A -- README.md CHANGELOG.md docs
+git add -A  # only docs changes are left at this point
 git commit -q -m "docs: update for $short"
 push_branch "$branch"
 GH_TOKEN="$PUSH_TOKEN" gh pr create --base main --head "$branch" \

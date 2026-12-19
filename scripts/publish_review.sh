@@ -39,7 +39,8 @@ if [ "$verdict" = "approve" ]; then
     gh pr comment "$PR" --body "This PR changes protected files ($protected), so it will not merge on its own. @$OWNER_LOGIN, please review and merge it yourself."
     exit 0
   fi
-  GH_TOKEN="$PUSH_TOKEN" gh pr merge "$PR" --auto --squash --delete-branch
+  # The repository deletes merged branches itself.
+  GH_TOKEN="$PUSH_TOKEN" gh pr merge "$PR" --auto --squash
   echo "Auto-merge enabled. The PR merges once every required check is green."
   exit 0
 fi

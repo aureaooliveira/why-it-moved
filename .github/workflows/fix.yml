@@ -74,6 +74,12 @@ jobs:
         if: hashFiles('frontend/package-lock.json') != ''
         run: npm --prefix frontend ci
 
+      - name: Check the pipeline token before the agent runs
+        env:
+          PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/preflight.sh
+
       - name: Fix with Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -98,6 +104,22 @@ jobs:
           PUSH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
           RESULT: ${{ steps.claude.outputs.structured_output }}
         run: bash scripts/finish_implementation.sh fix "$PR"
+
+      - name: Save the agent's work if a later step failed
+        if: failure()
+        run: |
+          mkdir -p .agent
+          git add -A
+          git diff --cached --binary > .agent/work.patch || true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: agent-work-${{ github.run_id }}
+          path: .agent/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Flag the PR if the run failed
         if: failure()

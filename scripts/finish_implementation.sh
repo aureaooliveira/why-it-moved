@@ -13,9 +13,9 @@ COMMIT_AUTHOR_EMAIL="${COMMIT_AUTHOR_EMAIL:-aureasoliveiraa@gmail.com}"
 # Push with PIPELINE_TOKEN explicitly. The Claude action leaves a git credential helper
 # that answers with GH_TOKEN (the read-only default token), so pushes must not rely on
 # the checkout's stored credentials.
-push_branch() {
+push_branch() {  # $1 = branch, $2 = optional extra flag such as --force
   git -c credential.helper= -c "http.https://github.com/.extraheader=" \
-    push -q "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+    push -q ${2:-} "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
 }
 mode="$1"
 target="$2"
@@ -55,7 +55,7 @@ git add -A  # .agent/ is ignored through .gitignore
 
 if [ "$mode" = "new" ]; then
   git commit -q -m "$title" -m "Implements #$target"
-  push_branch "$branch"
+  push_branch "$branch" --force
   {
     echo "Closes #$target"
     echo
