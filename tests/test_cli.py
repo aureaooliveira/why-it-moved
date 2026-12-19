@@ -1,4 +1,6 @@
 import asyncio
+import json
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -15,6 +17,24 @@ def test_run_help(capsys: pytest.CaptureFixture[str]) -> None:
         main(["run", "--help"])
     assert exc.value.code == 0
     assert "live pipeline" in capsys.readouterr().out
+
+
+def test_eval_runs_on_the_seed_set_and_writes_the_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "report.json"
+    assert main(["eval", "--output", str(output)]) == 0
+    assert "btc_clear_hit" in capsys.readouterr().out
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["method"] == "rules"
+    assert report["aggregate"]["cases"] == 5
+
+
+def test_eval_reports_an_invalid_cases_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["eval", "--cases", str(tmp_path / "missing")]) == 2
+    assert "missing" in capsys.readouterr().err
 
 
 def test_top_level_help_lists_run(capsys: pytest.CaptureFixture[str]) -> None:
