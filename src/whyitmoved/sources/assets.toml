@@ -1,0 +1,38 @@
+# Synonyms used to tag sources with the assets they mention.
+# Matching is by whole word. Case-insensitive terms also match a plural "s".
+# Case-sensitive terms are for ambiguous short tickers and match exactly.
+
+[assets.BTC]
+case_insensitive = ["bitcoin", "btc", "xbt", "$btc"]
+case_sensitive = []
+
+[assets.ETH]
+case_insensitive = ["ethereum", "ether", "eth", "$eth"]
+case_sensitive = []
+
+[assets.SOL]
+case_insensitive = ["solana", "$sol"]
+case_sensitive = ["SOL"]
+
+[assets.XRP]
+case_insensitive = ["xrp", "$xrp", "ripple"]
+case_sensitive = []
+
+[assets.DOGE]
+case_insensitive = ["dogecoin", "doge", "$doge"]
+case_sensitive = []
+
+[market_wide]
+case_insensitive = [
+  "crypto market",
+  "cryptocurrencies",
+  "cryptocurrency",
+  "digital assets",
+  "federal reserve",
+  "interest rate",
+  "inflation",
+  "stablecoin regulation",
+  "crypto regulation",
+  "etf flows",
+]
+case_sensitive = ["CPI", "SEC", "Fed"]
