@@ -1,6 +1,6 @@
 # Architecture
 
-This is the planned design for v1. Decisions are recorded in [ADR 0002](decisions/0002-v1-decisions.md); items still open are listed under "Open decisions".
+This is the design for v1. Most components are built; the explainer (LLM summaries) is not. Decisions are recorded in [ADR 0002](decisions/0002-v1-decisions.md); items still open are listed under "Open decisions".
 
 ## Components
 
@@ -26,6 +26,34 @@ This is the planned design for v1. Decisions are recorded in [ADR 0002](decision
 - Every model has `to_dict` and `from_dict` for JSON. Datetimes are ISO strings ending in `Z`. Decimals are strings.
 - A `PublishTime` is known only when its precision is `exact`.
 - An `Attribution` has four groups for one move: possible causes, later coverage, unknown time and market context. Each entry carries its timing: before, during, after or unknown.
+
+## Code layout
+
+Packages in `src/whyitmoved/`:
+
+- `exchanges`, `ingest`: exchange adapter (Coinbase) and the WebSocket trade stream.
+- `aggregate`: trades to 1-minute candles.
+- `detect`: move detector.
+- `sources`: source registry (from `docs/sources.md`), RSS collector, asset mention matcher.
+- `attribute`: attribution engine.
+- `storage`: Postgres schema, Alembic migrations, repositories, in-memory repositories for tests, raw trade retention.
+- `runtime`: the live runner and the in-process live bus.
+- `api`: FastAPI app, schemas and the live WebSocket.
+- `evals`: case loading, replay and metrics.
+- `cli.py`: the `whyitmoved` command with `api`, `run`, `serve` and `eval`.
+
+## Interfaces
+
+- `whyitmoved run` runs the live pipeline. `whyitmoved serve` runs the pipeline and the API in one process, sharing a live bus. `whyitmoved api` serves the API read-only.
+- REST: `GET /api/health`, `/api/pairs`, `/api/pairs/{pair}/candles`, `/api/moves` and `/api/moves/{move_id}`.
+- WebSocket: `/api/live` pushes live candles and moves. The client sends a `subscribe` message to choose pairs.
+- If a built frontend directory exists (`frontend/dist` or `WHYITMOVED_API_STATIC_DIR`), the API serves it at `/` with a single-page-app fallback. `/api` routes keep priority.
+- The frontend in `frontend/` has a typed API client, a live price chart with move markers, a moves list and a move detail view. The detail view shows possible causes, later coverage, unknown time and market context separately.
+- Local run: `Dockerfile` and `docker-compose.yml` start Postgres and the app. See the README.
+
+## Evals
+
+`whyitmoved eval` replays labelled cases from `evals/cases/` through the detector and the attribution engine. It reports detection recall, hit@1, hit@3 and cause recall. See `evals/README.md`.
 
 ## Data flow
 
