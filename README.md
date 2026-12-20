@@ -2,7 +2,7 @@
 
 A live crypto market monitor that flags unusual price and volume moves and shows their **possible causes**: news and official exchange announcements published before or during each move.
 
-> Status: in design. See [docs/overview.md](docs/overview.md) for the scope of v1 and [docs/architecture.md](docs/architecture.md) for the planned design.
+> Status: v1 is under construction. See [docs/overview.md](docs/overview.md) for the scope of v1 and [docs/architecture.md](docs/architecture.md) for the design.
 
 ## What it does (v1 scope)
 
