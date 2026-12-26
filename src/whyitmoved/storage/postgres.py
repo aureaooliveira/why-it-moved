@@ -29,7 +29,7 @@ from whyitmoved.domain import (
     Timing,
     Trade,
 )
-from whyitmoved.storage.schema import attributions, candles, moves, sources, trades
+from whyitmoved.storage.schema import attributions, candles, moves, pending_replays, sources, trades
 
 _CHUNK = 1000
 
@@ -339,6 +339,30 @@ class PostgresSourceRepository:
         )
         async with self._engine.connect() as conn:
             return [_to_source(r) for r in (await conn.execute(stmt)).all()]
+
+
+class PostgresReplayMarkerRepository:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def mark(self, pair: Pair, from_minute: datetime) -> None:
+        stmt = insert(pending_replays).values(pair=str(pair), from_minute=from_minute)
+        earliest = func.least(pending_replays.c.from_minute, stmt.excluded.from_minute)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[pending_replays.c.pair], set_={"from_minute": earliest}
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(stmt)
+
+    async def get(self, pair: Pair) -> datetime | None:
+        stmt = select(pending_replays.c.from_minute).where(pending_replays.c.pair == str(pair))
+        async with self._engine.connect() as conn:
+            value = (await conn.execute(stmt)).scalar_one_or_none()
+        return _utc(value) if value is not None else None
+
+    async def clear(self, pair: Pair) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(pending_replays).where(pending_replays.c.pair == str(pair)))
 
 
 class PostgresAttributionRepository:

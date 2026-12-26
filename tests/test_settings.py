@@ -33,6 +33,7 @@ def test_defaults() -> None:
     assert s.attribution.lookback_minutes == 120
     assert s.attribution.later_coverage_minutes == 1440
     assert s.retention.raw_trades_days == 7
+    assert s.history.backfill_days == 7
     assert s.source.default_poll_minutes == 5
     assert s.source.request_timeout_seconds == 10
     assert s.source.user_agent.startswith("why-it-moved/")
@@ -67,6 +68,8 @@ def test_load_reads_os_environ(monkeypatch: pytest.MonkeyPatch) -> None:
         ("WHYITMOVED_AGGREGATOR_CLOSE_GRACE_SECONDS", "5", "aggregator", "close_grace_seconds", 5),
         ("WHYITMOVED_ATTRIBUTION_LOOKBACK_MINUTES", "30", "attribution", "lookback_minutes", 30),
         ("WHYITMOVED_RETENTION_RAW_TRADES_DAYS", "14", "retention", "raw_trades_days", 14),
+        ("WHYITMOVED_HISTORY_BACKFILL_DAYS", "3", "history", "backfill_days", 3),
+        ("WHYITMOVED_HISTORY_BACKFILL_DAYS", "0", "history", "backfill_days", 0),
         ("WHYITMOVED_SOURCE_USER_AGENT", "test-agent", "source", "user_agent", "test-agent"),
         ("DATABASE_URL", "postgresql://u:p@h/db", "database", "url", "postgresql://u:p@h/db"),
     ],
@@ -89,6 +92,8 @@ def test_overrides(var: str, value: str, group: str, field: str, expected: objec
         ("WHYITMOVED_DETECTOR_WINDOWS_MINUTES", "1,,5"),
         ("WHYITMOVED_DETECTOR_BASELINE_MINUTES", "15"),
         ("WHYITMOVED_DETECTOR_MIN_HISTORY_MINUTES", "1441"),
+        ("WHYITMOVED_HISTORY_BACKFILL_DAYS", "-1"),
+        ("WHYITMOVED_HISTORY_BACKFILL_DAYS", "week"),
         ("WHYITMOVED_ATTRIBUTION_LOOKBACK_MINUTES", "-1"),
         ("WHYITMOVED_ATTRIBUTION_LATER_COVERAGE_MINUTES", "-1"),
         ("WHYITMOVED_MARKET_PAIRS", "BTCUSD"),

@@ -83,6 +83,22 @@ def test_origin_migration_converts_existing_rows_and_reverses(alembic_config: An
         command.upgrade(config, "head")
 
 
+@pytest.mark.db
+def test_pending_replays_migration_creates_and_drops_the_table(alembic_config: Any) -> None:
+    config = alembic_config
+    try:
+        command.downgrade(config, "base")
+        command.upgrade(config, "0003")
+        assert "pending_replays" not in _tables()
+        command.upgrade(config, "head")
+        assert "pending_replays" in _tables()
+        command.downgrade(config, "0003")
+        assert "pending_replays" not in _tables()
+        assert "candles" in _tables()
+    finally:
+        command.upgrade(config, "head")
+
+
 def test_missing_url_raises_clear_error() -> None:
     with pytest.raises(DatabaseNotConfiguredError, match="DATABASE_URL"):
         create_async(DatabaseSettings(url=None))

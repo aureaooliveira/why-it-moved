@@ -159,6 +159,11 @@ class CandleHistory:
         for candle in candles:
             self.append(candle)
 
+    def replace(self, pair: Pair, candles: Iterable[Candle]) -> None:
+        """Replace the history of ``pair`` with ``candles`` (contiguous, oldest first)."""
+        self._data.pop(pair, None)
+        self.load(candles)
+
     def latest(self, pair: Pair, n: int) -> list[Candle]:
         """Return the last ``n`` candles of ``pair``, oldest first."""
         if n <= 0:

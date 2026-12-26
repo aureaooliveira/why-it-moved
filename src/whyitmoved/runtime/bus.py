@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime
 
-from whyitmoved.domain import Attribution, Candle, Move
+from whyitmoved.domain import Attribution, Candle, Move, Pair
 
 DEFAULT_QUEUE_SIZE = 1000
 
@@ -21,7 +22,16 @@ class MoveUpdated:
     attribution: Attribution
 
 
-Event = CandleClosed | MoveUpdated
+@dataclass(frozen=True, slots=True)
+class HistoryUpdated:
+    """Stored history of ``pair`` changed from ``start`` up to ``end`` (exclusive)."""
+
+    pair: Pair
+    start: datetime
+    end: datetime
+
+
+Event = CandleClosed | MoveUpdated | HistoryUpdated
 
 
 class Subscription:

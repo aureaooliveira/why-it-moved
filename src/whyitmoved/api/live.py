@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from whyitmoved.api import schemas
-from whyitmoved.runtime.bus import CandleClosed, Event, LiveBus, Subscription
+from whyitmoved.runtime.bus import CandleClosed, Event, HistoryUpdated, LiveBus, Subscription
 from whyitmoved.settings import Settings
 
 CLOSE_INTERNAL_ERROR = 1011
@@ -21,6 +21,13 @@ def _message(event: Event) -> tuple[str, dict[str, Any]]:
     if isinstance(event, CandleClosed):
         data = schemas.LiveCandleOut.build_live(event.candle).model_dump()
         return str(event.candle.pair), {"type": "candle", "data": data}
+    if isinstance(event, HistoryUpdated):
+        span = {
+            "pair": str(event.pair),
+            "start": schemas.iso(event.start),
+            "end": schemas.iso(event.end),
+        }
+        return str(event.pair), {"type": "history", "data": span}
     move = schemas.MoveOut.build(event.move)
     item = schemas.MoveListItem(**move.model_dump(), counts=schemas.group_counts(event.attribution))
     return move.pair, {"type": "move", "data": item.model_dump()}

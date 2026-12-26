@@ -14,6 +14,7 @@ from email.utils import format_datetime
 from whyitmoved.aggregate.candles import CandleAggregator
 from whyitmoved.detect.detector import MoveDetector
 from whyitmoved.domain import Candle, Pair, Side, Trade
+from whyitmoved.exchanges.history import HistoricalCandles
 from whyitmoved.runtime.bus import LiveBus
 from whyitmoved.runtime.runner import Runner, RunnerRepositories
 from whyitmoved.settings import DetectorSettings, MarketSettings, Settings
@@ -25,6 +26,7 @@ from whyitmoved.storage.memory import (
     InMemoryAttributionRepository,
     InMemoryCandleRepository,
     InMemoryMoveRepository,
+    InMemoryReplayMarkerRepository,
     InMemorySourceRepository,
     InMemoryTradeRepository,
 )
@@ -205,16 +207,19 @@ def make_harness(
     *,
     now: datetime = T0,
     feed: bytes | None = None,
+    history: HistoricalCandles | None = None,
+    repos: RunnerRepositories | None = None,
 ) -> Harness:
     clock = FakeClock(now)
     stream = QueueStream()
     fetcher = FakeFetcher(feed)
-    repos = RunnerRepositories(
+    repos = repos or RunnerRepositories(
         trades=InMemoryTradeRepository(),
         candles=InMemoryCandleRepository(),
         moves=InMemoryMoveRepository(),
         sources=InMemorySourceRepository(),
         attributions=InMemoryAttributionRepository(),
+        replays=InMemoryReplayMarkerRepository(),
     )
     entry = SourceEntry(
         "news", "News", "news", "rss", "https://news.example/feed", "https://news.example/t", 5
@@ -230,5 +235,6 @@ def make_harness(
         repos,
         bus,
         clock,
+        history,
     )
     return Harness(settings, clock, stream, fetcher, repos, bus, runner)

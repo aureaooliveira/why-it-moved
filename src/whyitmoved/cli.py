@@ -38,6 +38,11 @@ def build_api_app(settings: Settings) -> FastAPI:
     return create_app(settings, repos)
 
 
+def _wants_history(settings: Settings) -> bool:
+    """Whether to load history at startup: enabled, and the exchange has a history client."""
+    return settings.history.backfill_days > 0 and settings.market.exchange == "coinbase"
+
+
 def build_runner(
     settings: Settings, bus: LiveBus | None = None
 ) -> tuple[Runner, Callable[[], Awaitable[None]]]:
@@ -48,6 +53,7 @@ def build_runner(
     from whyitmoved.aggregate.candles import CandleAggregator
     from whyitmoved.detect.detector import MoveDetector
     from whyitmoved.exchanges import get_adapter
+    from whyitmoved.exchanges.coinbase_history import CoinbaseHistory
     from whyitmoved.ingest.stream import TradeStream
     from whyitmoved.ingest.websockets_connector import WebsocketsConnector
     from whyitmoved.runtime.runner import RunnerRepositories, SystemClock
@@ -59,6 +65,7 @@ def build_runner(
         PostgresAttributionRepository,
         PostgresCandleRepository,
         PostgresMoveRepository,
+        PostgresReplayMarkerRepository,
         PostgresSourceRepository,
         PostgresTradeRepository,
     )
@@ -74,7 +81,9 @@ def build_runner(
         moves=PostgresMoveRepository(engine),
         sources=PostgresSourceRepository(engine),
         attributions=PostgresAttributionRepository(engine),
+        replays=PostgresReplayMarkerRepository(engine),
     )
+    history = CoinbaseHistory(settings=settings.source) if _wants_history(settings) else None
     registry = load_registry()
     fetcher = HttpxFeedFetcher(registry, settings.source)
     stream = TradeStream(adapter, settings.market.pairs, WebsocketsConnector(), sleep=asyncio.sleep)
@@ -87,10 +96,13 @@ def build_runner(
         repos,
         bus or LiveBus(),
         SystemClock(),
+        history,
     )
 
     async def close() -> None:
         await fetcher.aclose()
+        if history is not None:
+            await history.aclose()
         await engine.dispose()
 
     return runner, close

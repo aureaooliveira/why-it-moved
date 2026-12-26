@@ -8,7 +8,7 @@ import pytest
 from whyitmoved.cli import build_runner, main, serve_together
 from whyitmoved.runtime.bus import LiveBus
 from whyitmoved.runtime.runner import Runner
-from whyitmoved.settings import DatabaseSettings, Settings
+from whyitmoved.settings import DatabaseSettings, HistorySettings, Settings
 from whyitmoved.storage.db import DatabaseNotConfiguredError
 
 
@@ -48,6 +48,16 @@ async def test_build_runner_wires_components_without_connecting() -> None:
     runner, close = build_runner(settings)
     assert isinstance(runner, Runner)
     await close()
+
+
+async def test_build_runner_loads_history_unless_it_is_turned_off() -> None:
+    url = DatabaseSettings(url="postgresql://u:p@127.0.0.1:1/none")
+    on, close_on = build_runner(Settings(database=url))
+    off, close_off = build_runner(Settings(database=url, history=HistorySettings(backfill_days=0)))
+    assert on._history is not None
+    assert off._history is None
+    await close_on()
+    await close_off()
 
 
 def test_build_runner_needs_a_database_url() -> None:
