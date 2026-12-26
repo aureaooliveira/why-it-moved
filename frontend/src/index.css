@@ -1,7 +1,20 @@
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  color: #1a1a1a;
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(60rem 30rem at 10% -10%, var(--glow-mint), transparent),
+    radial-gradient(50rem 30rem at 100% 0%, var(--glow-blue), transparent);
+  background-repeat: no-repeat;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  color: var(--color-text);
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .app {
@@ -12,33 +25,34 @@ body {
 
 .app-header,
 .app-footer {
-  padding: 0.75rem 1.5rem;
-  background: #f3f4f6;
+  padding: var(--space-4) var(--space-5);
 }
 
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .app-header h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--text-lg);
 }
 
 .app-main {
   flex: 1;
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 1rem;
-  padding: 1rem 1.5rem;
+  gap: var(--space-5);
+  padding: var(--space-5);
 }
 
 .placeholder {
-  border: 1px dashed #9ca3af;
-  border-radius: 6px;
-  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
   min-height: 12rem;
 }
 
@@ -47,16 +61,21 @@ body {
 }
 
 .chart-status {
-  font-size: 0.85rem;
-  color: #4b5563;
-  margin-bottom: 0.25rem;
+  font: var(--text-xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-1);
 }
 
 .chart-status[data-status="open"] {
-  color: #16a34a;
+  color: var(--color-up);
 }
 
 .app-footer {
-  font-size: 0.85rem;
-  color: #4b5563;
+  border-top: 1px solid var(--color-border);
+  font: var(--text-xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
 }
