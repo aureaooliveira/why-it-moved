@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from whyitmoved.aggregate.candles import CandleAggregator
-from whyitmoved.domain import Candle, Pair, Side, Trade
+from whyitmoved.domain import Candle, CandleOrigin, Pair, Side, Trade
 
 BTC = Pair("BTC", "USD")
 ETH = Pair("ETH", "USD")
@@ -95,6 +95,24 @@ def test_pairs_are_independent() -> None:
     assert agg.late_trades == 0
     (eth,) = agg.advance(T0 + timedelta(minutes=1))
     assert eth.pair == ETH and eth.close == 100
+
+
+def test_first_candle_of_each_pair_is_partial_and_gaps_are_filler() -> None:
+    agg = CandleAggregator([BTC, ETH])
+    closed = agg.add_trade(trade(1, "10"))
+    closed += agg.add_trade(trade(61, "10", pair=ETH))
+    closed += agg.add_trade(trade(185, "10"))
+    closed += agg.add_trade(trade(246, "10"))
+    closed += agg.advance(T0 + timedelta(minutes=5))
+    candles = [c for c in closed if c.pair == BTC]
+    assert [c.origin for c in closed if c.pair == ETH][0] is CandleOrigin.PARTIAL
+    assert [c.origin for c in candles] == [
+        CandleOrigin.PARTIAL,
+        CandleOrigin.FILLER,
+        CandleOrigin.FILLER,
+        CandleOrigin.TRADES,
+        CandleOrigin.TRADES,
+    ]
 
 
 def test_unknown_pair_rejected() -> None:

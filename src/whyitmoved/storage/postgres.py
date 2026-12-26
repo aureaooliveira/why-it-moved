@@ -6,14 +6,16 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from whyitmoved.domain import (
+    CANDLE_ORIGIN_RANK,
     Attribution,
     AttributionEntry,
     Candle,
+    CandleOrigin,
     Direction,
     Move,
     MoveKind,
@@ -59,6 +61,7 @@ def _candle_row(c: Candle) -> dict[str, Any]:
         "close": c.close,
         "volume": c.volume,
         "trade_count": c.trade_count,
+        "origin": c.origin.value,
     }
 
 
@@ -85,6 +88,7 @@ def _to_candle(row: Any) -> Candle:
         close=row.close,
         volume=row.volume,
         trade_count=row.trade_count,
+        origin=CandleOrigin(row.origin),
     )
 
 
@@ -129,6 +133,10 @@ class PostgresTradeRepository:
             return len((await conn.execute(stmt)).all())
 
 
+def _rank_expr(column: Any) -> Any:
+    return case({o.value: r for o, r in CANDLE_ORIGIN_RANK.items()}, value=column, else_=0)
+
+
 class PostgresCandleRepository:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
@@ -141,8 +149,11 @@ class PostgresCandleRepository:
             for i in range(0, len(rows), _CHUNK):
                 stmt = insert(candles).values(rows[i : i + _CHUNK])
                 update = {k: stmt.excluded[k] for k in rows[0] if k not in ("pair", "minute_start")}
+                # filler/partial never replace trades/exchange; filler never replaces partial.
                 stmt = stmt.on_conflict_do_update(
-                    index_elements=[candles.c.pair, candles.c.minute_start], set_=update
+                    index_elements=[candles.c.pair, candles.c.minute_start],
+                    set_=update,
+                    where=_rank_expr(stmt.excluded.origin) >= _rank_expr(candles.c.origin),
                 )
                 await conn.execute(stmt)
 

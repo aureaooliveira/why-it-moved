@@ -51,6 +51,7 @@ candles = Table(
     Column("close", Numeric, nullable=False),
     Column("volume", Numeric, nullable=False),
     Column("trade_count", Integer, nullable=False),
+    Column("origin", String, nullable=False, server_default="trades"),
 )
 
 moves = Table(

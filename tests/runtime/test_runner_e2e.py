@@ -12,7 +12,7 @@ from replay_factory import (
     stored_candles,
 )
 
-from whyitmoved.domain import MoveStatus
+from whyitmoved.domain import CandleOrigin, MoveStatus
 from whyitmoved.runtime.bus import CandleClosed, MoveUpdated
 from whyitmoved.settings import Settings
 
@@ -108,6 +108,21 @@ async def test_minutes_close_through_the_clock_tick_without_trades() -> None:
     stored = await h.repos.candles.latest(BTC, 10)
     assert [c.minute_start for c in stored] == [T0]
     await h.stop()
+
+
+async def test_gap_candles_made_by_the_runner_are_fillers() -> None:
+    h = make_harness(now=T0)
+    first, last = stored_candles(4, T0 + 4 * MINUTE)[::3]
+    await h.runner._process_candles([first, last])
+    stored = await h.repos.candles.latest(BTC, 10)
+    assert [c.minute_start for c in stored] == [T0 + i * MINUTE for i in range(4)]
+    assert [c.origin for c in stored] == [
+        CandleOrigin.TRADES,
+        CandleOrigin.FILLER,
+        CandleOrigin.FILLER,
+        CandleOrigin.TRADES,
+    ]
+    assert all(c.trade_count == 0 and c.volume == 0 for c in stored[1:3])
 
 
 async def test_retention_runs_every_hour() -> None:

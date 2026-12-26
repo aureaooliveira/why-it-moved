@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 from alembic import command
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from whyitmoved.settings import DatabaseSettings
 from whyitmoved.storage.db import DatabaseNotConfiguredError, to_driver_url
@@ -47,6 +47,39 @@ def test_new_revision_upgrades_and_downgrades_on_top_of_0001(alembic_config: Any
         assert not new & _tables()
         assert {"trades", "candles"} <= _tables()
     finally:
+        command.upgrade(config, "head")
+
+
+@pytest.mark.db
+def test_origin_migration_converts_existing_rows_and_reverses(alembic_config: Any) -> None:
+    config = alembic_config
+    engine = create_engine(to_driver_url(os.environ["DATABASE_URL"]))
+    row = (
+        "INSERT INTO candles (pair, minute_start, open, high, low, close, volume, trade_count) "
+        "VALUES ('BTC-USD', :ts, 1, 1, 1, 1, :volume, :count)"
+    )
+    try:
+        command.downgrade(config, "base")
+        command.upgrade(config, "0002")
+        with engine.begin() as conn:
+            conn.execute(text(row), {"ts": "2026-01-01T12:00:00Z", "volume": 0, "count": 0})
+            conn.execute(text(row), {"ts": "2026-01-01T12:01:00Z", "volume": 2, "count": 3})
+        command.upgrade(config, "head")
+        with engine.connect() as conn:
+            origins = (
+                conn.execute(text("SELECT origin FROM candles ORDER BY minute_start"))
+                .scalars()
+                .all()
+            )
+        assert origins == ["filler", "trades"]
+        command.downgrade(config, "0002")
+        columns = {c["name"] for c in inspect(engine).get_columns("candles")}
+        assert "origin" not in columns
+        command.upgrade(config, "head")
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("TRUNCATE candles"))
+        engine.dispose()
         command.upgrade(config, "head")
 
 

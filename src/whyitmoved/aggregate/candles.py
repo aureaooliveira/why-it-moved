@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from whyitmoved.domain import Candle, Pair, Trade
+from whyitmoved.domain import Candle, CandleOrigin, Pair, Trade
 
 MINUTE = timedelta(minutes=1)
 
@@ -56,6 +56,7 @@ class _OpenMinute:
 class _PairState:
     current: _OpenMinute | None = None
     last_close: Decimal | None = None
+    emitted_first: bool = False
 
 
 class CandleAggregator:
@@ -108,13 +109,26 @@ class CandleAggregator:
         cur = state.current
         assert cur is not None
         if cur.trade_count:
+            # The stream usually starts mid-minute, so the first candle may miss trades.
+            origin = CandleOrigin.TRADES if state.emitted_first else CandleOrigin.PARTIAL
             candle = Candle(
-                pair, cur.start, cur.open, cur.high, cur.low, cur.close, cur.volume, cur.trade_count
+                pair,
+                cur.start,
+                cur.open,
+                cur.high,
+                cur.low,
+                cur.close,
+                cur.volume,
+                cur.trade_count,
+                origin,
             )
         else:
             assert state.last_close is not None
             prev = state.last_close
-            candle = Candle(pair, cur.start, prev, prev, prev, prev, Decimal(0), 0)
+            candle = Candle(
+                pair, cur.start, prev, prev, prev, prev, Decimal(0), 0, CandleOrigin.FILLER
+            )
+        state.emitted_first = True
         state.last_close = candle.close
         state.current = _OpenMinute(cur.start + MINUTE)
         return candle

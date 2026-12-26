@@ -9,6 +9,7 @@ from whyitmoved.domain import (
     Attribution,
     AttributionEntry,
     Candle,
+    CandleOrigin,
     Direction,
     Move,
     MoveKind,
@@ -152,6 +153,16 @@ def test_candle_rules() -> None:
 def test_candle_without_trades_is_valid() -> None:
     p = Decimal("10")
     assert make_candle(open=p, high=p, low=p, close=p, volume=Decimal("0"), trade_count=0)
+
+
+def test_candle_origin_defaults_to_trades_and_round_trips() -> None:
+    data = make_candle().to_dict()
+    assert data["origin"] == "trades"
+    del data["origin"]
+    assert Candle.from_dict(data).origin is CandleOrigin.TRADES
+    for origin in CandleOrigin:
+        candle = make_candle(origin=origin)
+        assert Candle.from_dict(candle.to_dict()) == candle
 
 
 def test_move_end_must_not_precede_start() -> None:
