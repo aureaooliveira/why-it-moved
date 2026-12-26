@@ -51,6 +51,15 @@ Packages in `src/whyitmoved/`:
 - The frontend in `frontend/` has a typed API client, a live price chart with move markers, a moves list and a move detail view. The detail view shows possible causes, later coverage, unknown time and market context separately.
 - Local run: `Dockerfile` and `docker-compose.yml` start Postgres and the app. See the README.
 
+## Planned for v2
+
+Not built yet. Decisions are in [ADR 0003](decisions/0003-v2-decisions.md).
+
+- Pages: landing (`/`), market (`/markets/:pair`), news feed (`/news`) and design system reference (`/design-system`), in a dark theme with plain CSS and `react-router`.
+- A history backfill from the public Coinbase Exchange REST endpoint at startup and after an outage (7 days by default). Each candle records its origin: live trades, incomplete minute, exchange history or flat filler. This replaces the v1 position that gaps are not backfilled.
+- Past candles pass through the detector, so past moves are flagged without being announced as new live moves.
+- The candle in progress is sent to the interface about once per second. It is never stored and never reaches the detector, which uses closed candles only.
+
 ## Evals
 
 `whyitmoved eval` replays labelled cases from `evals/cases/` through the detector and the attribution engine. It reports detection recall, hit@1, hit@3 and cause recall. See `evals/README.md`.

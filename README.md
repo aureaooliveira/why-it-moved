@@ -2,11 +2,11 @@
 
 A live crypto market monitor that flags unusual price and volume moves and shows their **possible causes**: news and official exchange announcements published before or during each move.
 
-> Status: v1 is under construction. See [docs/overview.md](docs/overview.md) for the scope of v1 and [docs/architecture.md](docs/architecture.md) for the design.
+> Status: v1 is complete. v2 (interface, recent history and faster prices) is planned, not built. See [docs/overview.md](docs/overview.md) for the scope and [docs/architecture.md](docs/architecture.md) for the design.
 
 ## What it does (v1 scope)
 
-- Streams public trades for about 20 crypto pairs over exchange WebSockets.
+- Streams public trades for five Coinbase USD pairs (BTC, ETH, SOL, XRP, DOGE) over the Coinbase Exchange WebSocket.
 - Detects unusual moves in price and volume over rolling windows.
 - Collects news (RSS) and official exchange announcements.
 - Links each move to sources published **before or during** it. Anything published later is shown as later coverage, never as a cause.
