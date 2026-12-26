@@ -51,6 +51,29 @@ class SourceKind(StrEnum):
     OFFICIAL = "official"
 
 
+class CandleOrigin(StrEnum):
+    """Where a candle came from, which decides whether it may replace a stored one."""
+
+    TRADES = "trades"  # built from live trades
+    PARTIAL = "partial"  # built from live trades, known to be incomplete
+    EXCHANGE = "exchange"  # read from the exchange's history; trade count unknown
+    FILLER = "filler"  # flat candle for a minute with no data, not confirmed by the exchange
+
+
+#: A candle never replaces a stored one of higher rank.
+CANDLE_ORIGIN_RANK: dict[CandleOrigin, int] = {
+    CandleOrigin.FILLER: 0,
+    CandleOrigin.PARTIAL: 1,
+    CandleOrigin.TRADES: 2,
+    CandleOrigin.EXCHANGE: 2,
+}
+
+
+def candle_replaces(new: CandleOrigin, stored: CandleOrigin) -> bool:
+    """Whether a candle of origin ``new`` may replace a stored one of origin ``stored``."""
+    return CANDLE_ORIGIN_RANK[new] >= CANDLE_ORIGIN_RANK[stored]
+
+
 class Timing(StrEnum):
     """Timing relation of a source to a move."""
 
@@ -184,6 +207,7 @@ class Candle:
     close: Decimal
     volume: Decimal
     trade_count: int
+    origin: CandleOrigin = CandleOrigin.TRADES
 
     def __post_init__(self) -> None:
         _require_utc(self.minute_start, "minute_start")
@@ -210,6 +234,7 @@ class Candle:
             "close": str(self.close),
             "volume": str(self.volume),
             "trade_count": self.trade_count,
+            "origin": self.origin.value,
         }
 
     @classmethod
@@ -223,6 +248,7 @@ class Candle:
             close=_dec(data["close"]),
             volume=_dec(data["volume"]),
             trade_count=int(data["trade_count"]),
+            origin=CandleOrigin(data.get("origin", CandleOrigin.TRADES.value)),
         )
 
 

@@ -15,7 +15,7 @@ export interface Candle {
   low: string;
   close: string;
   volume: string;
-  trade_count: number;
+  trade_count: number | null;
 }
 
 export interface Candles {

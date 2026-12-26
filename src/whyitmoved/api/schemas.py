@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from whyitmoved.domain import Attribution, Candle, Move, Pair, Source
+from whyitmoved.domain import Attribution, Candle, CandleOrigin, Move, Pair, Source
 
 NOTE = (
     "Possible causes are sources published before or during the move. "
@@ -48,7 +48,7 @@ class CandleOut(BaseModel):
     low: str
     close: str
     volume: str
-    trade_count: int
+    trade_count: int | None
 
     @classmethod
     def build(cls, c: Candle) -> CandleOut:
@@ -59,7 +59,7 @@ class CandleOut(BaseModel):
             low=dec(c.low),
             close=dec(c.close),
             volume=dec(c.volume),
-            trade_count=c.trade_count,
+            trade_count=None if c.origin is CandleOrigin.EXCHANGE else c.trade_count,
         )
 
 

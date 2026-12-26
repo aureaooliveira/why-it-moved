@@ -13,6 +13,7 @@ from whyitmoved.domain import (
     Pair,
     Source,
     Trade,
+    candle_replaces,
 )
 
 
@@ -46,7 +47,10 @@ class InMemoryCandleRepository:
 
     async def upsert_many(self, candles: Sequence[Candle]) -> None:
         for candle in candles:
-            self._candles[(str(candle.pair), candle.minute_start)] = candle
+            key = (str(candle.pair), candle.minute_start)
+            stored = self._candles.get(key)
+            if stored is None or candle_replaces(candle.origin, stored.origin):
+                self._candles[key] = candle
 
     async def list_range(self, pair: Pair, start: datetime, end: datetime) -> list[Candle]:
         found = [

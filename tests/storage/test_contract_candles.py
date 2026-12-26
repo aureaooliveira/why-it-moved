@@ -2,7 +2,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from whyitmoved.domain import Candle, Pair
+import pytest
+
+from whyitmoved.domain import Candle, CandleOrigin, Pair
 from whyitmoved.storage.repositories import CandleRepository
 
 BTC = Pair("BTC", "USD")
@@ -54,3 +56,39 @@ async def test_latest_returns_newest_in_time_order(
     assert len(await candle_repo.latest(BTC, 10)) == 3
     assert await candle_repo.latest(BTC, 0) == []
     assert await candle_repo.latest(ETH, 2) == []
+
+
+ORIGINS = list(CandleOrigin)
+# (new, stored) pairs where the new candle must NOT replace the stored one.
+KEPT = {
+    (CandleOrigin.FILLER, CandleOrigin.PARTIAL),
+    (CandleOrigin.FILLER, CandleOrigin.TRADES),
+    (CandleOrigin.FILLER, CandleOrigin.EXCHANGE),
+    (CandleOrigin.PARTIAL, CandleOrigin.TRADES),
+    (CandleOrigin.PARTIAL, CandleOrigin.EXCHANGE),
+}
+
+
+@pytest.mark.parametrize("stored_origin", ORIGINS)
+@pytest.mark.parametrize("new_origin", ORIGINS)
+async def test_origin_replacement_rules(
+    candle_repo: CandleRepository,
+    fixture_candles: list[Candle],
+    new_origin: CandleOrigin,
+    stored_origin: CandleOrigin,
+) -> None:
+    base = fixture_candles[0]
+    stored = replace(base, origin=stored_origin, volume=Decimal("1"))
+    new = replace(base, origin=new_origin, volume=Decimal("2"))
+    await candle_repo.upsert_many([stored])
+    await candle_repo.upsert_many([new])
+    (result,) = await candle_repo.list_range(BTC, START, START + timedelta(hours=1))
+    assert result == (stored if (new_origin, stored_origin) in KEPT else new)
+
+
+async def test_origin_is_stored_and_returned(
+    candle_repo: CandleRepository, fixture_candles: list[Candle]
+) -> None:
+    candles = [replace(c, origin=o) for c, o in zip(fixture_candles, ORIGINS[1:], strict=False)]
+    await candle_repo.upsert_many(candles)
+    assert await candle_repo.list_range(BTC, START, START + timedelta(hours=1)) == candles

@@ -15,7 +15,16 @@ from typing import Protocol
 from whyitmoved.aggregate.candles import MINUTE, CandleAggregator
 from whyitmoved.attribute.engine import attribute
 from whyitmoved.detect.detector import MoveDetector
-from whyitmoved.domain import Attribution, Candle, Move, MoveStatus, Pair, Source, Trade
+from whyitmoved.domain import (
+    Attribution,
+    Candle,
+    CandleOrigin,
+    Move,
+    MoveStatus,
+    Pair,
+    Source,
+    Trade,
+)
 from whyitmoved.runtime.bus import CandleClosed, LiveBus, MoveUpdated
 from whyitmoved.settings import Settings
 from whyitmoved.sources.collector import SourceCollector
@@ -197,7 +206,7 @@ class Runner:
         start = last.minute_start + MINUTE
         while start < candle.minute_start:
             c = last.close
-            out.append(Candle(candle.pair, start, c, c, c, c, Decimal(0), 0))
+            out.append(Candle(candle.pair, start, c, c, c, c, Decimal(0), 0, CandleOrigin.FILLER))
             start += MINUTE
         out.append(candle)
         return out
