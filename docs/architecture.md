@@ -46,7 +46,7 @@ Packages in `src/whyitmoved/`:
 
 - `whyitmoved run` runs the live pipeline. `whyitmoved serve` runs the pipeline and the API in one process, sharing a live bus. `whyitmoved api` serves the API read-only.
 - REST: `GET /api/health`, `/api/pairs`, `/api/pairs/{pair}/candles`, `/api/moves` and `/api/moves/{move_id}`.
-- WebSocket: `/api/live` pushes live candles and moves. The client sends a `subscribe` message to choose pairs.
+- WebSocket: `/api/live` pushes live candles and moves. It also sends `candle_update` messages (same fields as `candle`) with the candle in progress, at most once per `WHYITMOVED_AGGREGATOR_LIVE_UPDATE_SECONDS` per pair (0 turns them off). They are never stored or detected, and a closed candle replaces them. The client sends a `subscribe` message to choose pairs.
 - If a built frontend directory exists (`frontend/dist` or `WHYITMOVED_API_STATIC_DIR`), the API serves it at `/` with a single-page-app fallback. `/api` routes keep priority.
 - The frontend in `frontend/` has a typed API client, a live price chart with move markers, a moves list and a move detail view. The detail view shows possible causes, later coverage, unknown time and market context separately.
 - Local run: `Dockerfile` and `docker-compose.yml` start Postgres and the app. See the README.

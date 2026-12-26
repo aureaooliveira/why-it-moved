@@ -27,7 +27,13 @@ from whyitmoved.domain import (
 )
 from whyitmoved.exchanges.history import HistoricalCandles
 from whyitmoved.runtime.backfill import load_history
-from whyitmoved.runtime.bus import CandleClosed, HistoryUpdated, LiveBus, MoveUpdated
+from whyitmoved.runtime.bus import (
+    CandleClosed,
+    CandleProgress,
+    HistoryUpdated,
+    LiveBus,
+    MoveUpdated,
+)
 from whyitmoved.runtime.replay import ReplayResult, replay_candles
 from whyitmoved.settings import Settings
 from whyitmoved.sources.collector import SourceCollector
@@ -110,6 +116,7 @@ class Runner:
         self._open_moves: dict[str, Move] = {}
         self._last_candle: dict[Pair, Candle] = {}
         self._candle_lock = asyncio.Lock()
+        self._last_progress: dict[Pair, Candle] = {}
         self._stop = asyncio.Event()
 
     @property
@@ -148,6 +155,13 @@ class Runner:
             asyncio.create_task(self._periodic(RETENTION_SECONDS, self._prune), name="retention"),
             *backfills,
         ]
+        live_seconds = self._settings.aggregator.live_update_seconds
+        if live_seconds > 0:
+            background.append(
+                asyncio.create_task(
+                    self._periodic(live_seconds, self._publish_progress), name="progress"
+                )
+            )
         stopper = asyncio.create_task(self._stop.wait(), name="stop")
         try:
             await asyncio.wait({trade_task, stopper}, return_when=asyncio.FIRST_COMPLETED)
@@ -194,6 +208,16 @@ class Runner:
     async def _tick(self) -> None:
         await self._process_candles(self._aggregator.advance(self._clock.now()))
         await self.flush_trades()
+
+    async def _publish_progress(self) -> None:
+        """Publish the open candle of each pair that changed since the last update.
+
+        Open candles only go to the bus: never to storage or the detector.
+        """
+        for candle in self._aggregator.open_candles():
+            if self._last_progress.get(candle.pair) != candle:
+                self._last_progress[candle.pair] = candle
+                self._bus.publish(CandleProgress(candle))
 
     async def _poll_sources(self) -> None:
         now = self._clock.now()

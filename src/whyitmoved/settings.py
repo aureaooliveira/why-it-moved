@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
@@ -44,6 +45,7 @@ class DetectorSettings:
 @dataclass(frozen=True, slots=True)
 class AggregatorSettings:
     close_grace_seconds: int = 2
+    live_update_seconds: float = 1.0  # seconds between candle updates; 0 turns it off
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +161,7 @@ _PARSERS: dict[tuple[str, str], Callable[[str, str], Any]] = {
     ("market", "pairs"): _parse_pairs,
     ("api", "cors_origins"): _parse_strs,
     ("api", "live_ping_seconds"): _parse_float,
+    ("aggregator", "live_update_seconds"): _parse_float,
     ("detector", "windows_minutes"): _parse_ints,
     ("detector", "price_score_threshold"): _parse_float,
     ("detector", "volume_score_threshold"): _parse_float,
@@ -210,6 +213,9 @@ def _validate(s: Settings) -> None:
     ):
         if getattr(getattr(s, group), name) < 0:
             _fail(group, name, "must be >= 0")
+    live = s.aggregator.live_update_seconds
+    if not math.isfinite(live) or live < 0:
+        _fail("aggregator", "live_update_seconds", "must be a number >= 0")
     if not s.market.pairs:
         _fail("market", "pairs", "must not be empty")
 

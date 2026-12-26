@@ -94,6 +94,29 @@ class CandleAggregator:
         state.current.add(trade, self._seq)
         return closed
 
+    def open_candles(self) -> list[Candle]:
+        """Snapshot the open candle of each pair that has trades in it; nothing is closed."""
+        out: list[Candle] = []
+        for pair, state in self._states.items():
+            cur = state.current
+            if cur is None or not cur.trade_count:
+                continue
+            origin = CandleOrigin.TRADES if state.emitted_first else CandleOrigin.PARTIAL
+            out.append(
+                Candle(
+                    pair,
+                    cur.start,
+                    cur.open,
+                    cur.high,
+                    cur.low,
+                    cur.close,
+                    cur.volume,
+                    cur.trade_count,
+                    origin,
+                )
+            )
+        return out
+
     def advance(self, now: datetime) -> list[Candle]:
         """Close every minute whose grace period has passed at ``now``, in time order."""
         grace = timedelta(seconds=self.close_grace_seconds)
