@@ -58,6 +58,11 @@ class RetentionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class HistorySettings:
+    backfill_days: int = 7  # days of history loaded at startup; 0 turns it off
+
+
+@dataclass(frozen=True, slots=True)
 class SourceSettings:
     default_poll_minutes: int = 5
     user_agent: str = (
@@ -85,6 +90,7 @@ class Settings:
     aggregator: AggregatorSettings = field(default_factory=AggregatorSettings)
     attribution: AttributionSettings = field(default_factory=AttributionSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
+    history: HistorySettings = field(default_factory=HistorySettings)
     source: SourceSettings = field(default_factory=SourceSettings)
     database: DatabaseSettings = field(default_factory=DatabaseSettings)
     api: ApiSettings = field(default_factory=ApiSettings)
@@ -198,6 +204,7 @@ def _validate(s: Settings) -> None:
         ("attribution", "later_coverage_minutes"),
         ("aggregator", "close_grace_seconds"),
         ("retention", "raw_trades_days"),
+        ("history", "backfill_days"),
         ("source", "default_poll_minutes"),
         ("source", "request_timeout_seconds"),
     ):

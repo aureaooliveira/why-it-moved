@@ -7,7 +7,7 @@ import contextlib
 import logging
 import signal
 from collections.abc import AsyncIterable, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
@@ -25,13 +25,18 @@ from whyitmoved.domain import (
     Source,
     Trade,
 )
-from whyitmoved.runtime.bus import CandleClosed, LiveBus, MoveUpdated
+from whyitmoved.exchanges.history import HistoricalCandles
+from whyitmoved.runtime.backfill import load_history
+from whyitmoved.runtime.bus import CandleClosed, HistoryUpdated, LiveBus, MoveUpdated
+from whyitmoved.runtime.replay import ReplayResult, replay_candles
 from whyitmoved.settings import Settings
 from whyitmoved.sources.collector import SourceCollector
+from whyitmoved.storage.memory import InMemoryReplayMarkerRepository
 from whyitmoved.storage.repositories import (
     AttributionRepository,
     CandleRepository,
     MoveRepository,
+    ReplayMarkerRepository,
     SourceRepository,
     TradeRepository,
 )
@@ -65,6 +70,7 @@ class RunnerRepositories:
     moves: MoveRepository
     sources: SourceRepository
     attributions: AttributionRepository
+    replays: ReplayMarkerRepository = field(default_factory=InMemoryReplayMarkerRepository)
 
 
 class Runner:
@@ -78,6 +84,7 @@ class Runner:
         repos: RunnerRepositories,
         bus: LiveBus,
         clock: Clock,
+        history: HistoricalCandles | None = None,
     ) -> None:
         self._settings = settings
         self._stream = stream
@@ -87,6 +94,12 @@ class Runner:
         self._repos = repos
         self._bus = bus
         self._clock = clock
+        self._history = history
+        # Pairs whose live candles are stored and published but not detected until the replay
+        # has caught up; the candles closed in the meantime wait in ``_buffered``.
+        self._backfilling: set[Pair] = set()
+        self._buffered: dict[Pair, list[Candle]] = {}
+        self._first_poll_done = asyncio.Event()
         self._pending: list[Trade] = []
         self._open_moves: dict[str, Move] = {}
         self._last_candle: dict[Pair, Candle] = {}
@@ -113,6 +126,7 @@ class Runner:
                     loop.add_signal_handler(sig, self.stop)
                     installed.append(sig)
         await self.warm_up()
+        backfills = self._start_backfills()
         trade_task = asyncio.create_task(self._trade_loop(), name="trades")
         background = [
             asyncio.create_task(self._periodic(TICK_SECONDS, self._tick), name="tick"),
@@ -120,6 +134,7 @@ class Runner:
                 self._periodic(SOURCE_POLL_SECONDS, self._poll_sources), name="sources"
             ),
             asyncio.create_task(self._periodic(RETENTION_SECONDS, self._prune), name="retention"),
+            *backfills,
         ]
         stopper = asyncio.create_task(self._stop.wait(), name="stop")
         try:
@@ -170,9 +185,12 @@ class Runner:
 
     async def _poll_sources(self) -> None:
         now = self._clock.now()
-        new = await self._collector.poll_due(now)
-        if new:
-            await self.reattribute(new, now)
+        try:
+            new = await self._collector.poll_due(now)
+            if new:
+                await self.reattribute(new, now)
+        finally:
+            self._first_poll_done.set()
 
     async def _prune(self) -> None:
         deleted = await prune_raw_trades(
@@ -216,12 +234,21 @@ class Runner:
             return
         async with self._candle_lock:
             for closed in candles:
-                for candle in self._fill_gaps(closed):
-                    self._last_candle[candle.pair] = candle
-                    await self._repos.candles.upsert_many([candle])
-                    self._bus.publish(CandleClosed(candle))
-                    for move in self._detector.on_candle(candle):
-                        await self._handle_move(move)
+                if closed.pair in self._backfilling:
+                    await self._repos.candles.upsert_many([closed])
+                    self._bus.publish(CandleClosed(closed))
+                    self._buffered.setdefault(closed.pair, []).append(closed)
+                else:
+                    await self._process_closed(closed, publish=True)
+
+    async def _process_closed(self, closed: Candle, *, publish: bool) -> None:
+        for candle in self._fill_gaps(closed):
+            self._last_candle[candle.pair] = candle
+            await self._repos.candles.upsert_many([candle])
+            if publish:
+                self._bus.publish(CandleClosed(candle))
+            for move in self._detector.on_candle(candle):
+                await self._handle_move(move, publish=publish)
 
     async def _attribution_for(self, move: Move) -> Attribution:
         cfg = self._settings.attribution
@@ -232,7 +259,7 @@ class Runner:
         )
         return attribute(move, sources, cfg)
 
-    async def _handle_move(self, move: Move) -> None:
+    async def _handle_move(self, move: Move, *, publish: bool = True) -> None:
         if move.status is MoveStatus.OPEN:
             self._open_moves[move.id] = move
         else:
@@ -240,8 +267,97 @@ class Runner:
         await self._repos.moves.upsert(move)
         attribution = await self._attribution_for(move)
         await self._repos.attributions.replace(attribution)
-        self._bus.publish(MoveUpdated(move, attribution))
+        if publish:
+            self._bus.publish(MoveUpdated(move, attribution))
         self._log_move(move, attribution)
+
+    # ------------------------------------------------------------------ history backfill
+
+    def _start_backfills(self) -> list[asyncio.Task[None]]:
+        days = self._settings.history.backfill_days
+        if self._history is None or days <= 0:
+            return []
+        self._backfilling = set(self._settings.market.pairs)
+        return [
+            asyncio.create_task(self._backfill_pair(pair), name=f"backfill-{pair}")
+            for pair in self._settings.market.pairs
+        ]
+
+    async def _backfill_pair(self, pair: Pair) -> None:
+        """Load the missing history of ``pair``, replay it, then hand over to live detection."""
+        assert self._history is not None
+        end = self._clock.now().astimezone(UTC).replace(second=0, microsecond=0)
+        start = end - timedelta(days=self._settings.history.backfill_days)
+        from_minute: datetime | None = None
+        result: ReplayResult | None = None
+        try:
+            await load_history(
+                pair, start, end, self._history, self._repos.candles, self._repos.replays
+            )
+        except Exception as exc:
+            log.warning("history of %s is incomplete: %r", pair, exc)
+        try:
+            from_minute = await self._repos.replays.get(pair)
+            if from_minute is not None:
+                result = await self._replay(pair, from_minute)
+        except Exception:
+            log.exception("replay of %s failed; it is retried at the next start", pair)
+        try:
+            await self._start_live(pair, result)
+        except Exception:
+            log.exception("could not hand %s over to live detection", pair)
+            self._backfilling.discard(pair)
+            self._buffered.pop(pair, None)
+            return
+        if result is None or from_minute is None:
+            return
+        try:
+            await self._repos.replays.clear(pair)
+            await self._first_poll_done.wait()
+            await self._attribute_replayed(pair, from_minute)
+            self._bus.publish(HistoryUpdated(pair, from_minute, end))
+            log.info("history of %s loaded from %s", pair, from_minute)
+        except Exception:
+            log.exception("finishing the history of %s failed", pair)
+
+    async def _replay(self, pair: Pair, from_minute: datetime) -> ReplayResult:
+        repos = self._repos
+        return await replay_candles(
+            pair,
+            from_minute,
+            self._settings,
+            repos.candles,
+            repos.moves,
+            repos.sources,
+            repos.attributions,
+        )
+
+    async def _start_live(self, pair: Pair, result: ReplayResult | None) -> None:
+        """Under the candle lock: switch to the replayed detector and catch up on live candles."""
+        async with self._candle_lock:
+            if result is not None and result.last_candle is not None:
+                self._detector.adopt(pair, result.detector)
+                for move_id in [i for i, m in self._open_moves.items() if m.pair == pair]:
+                    del self._open_moves[move_id]
+                self._open_moves.update((m.id, m) for m in result.open_moves)
+                last = await self._repos.candles.list_range(
+                    pair, result.last_candle, result.last_candle + MINUTE
+                )
+                if last:
+                    self._last_candle[pair] = last[0]
+            for candle in self._buffered.pop(pair, []):
+                known = self._last_candle.get(pair)
+                if known is None or candle.minute_start > known.minute_start:
+                    await self._process_closed(candle, publish=False)
+            self._backfilling.discard(pair)
+
+    async def _attribute_replayed(self, pair: Pair, from_minute: datetime) -> None:
+        """Attribute the replayed moves; the sources are known once the first poll is done."""
+        earliest = from_minute - timedelta(minutes=max(self._settings.detector.windows_minutes))
+        for move in await self._repos.moves.list(pair, start=earliest, limit=1_000_000):
+            attribution = await self._attribution_for(move)
+            if attribution != await self._repos.attributions.get(move.id):
+                await self._repos.attributions.replace(attribution)
 
     # ------------------------------------------------------------------ sources
 

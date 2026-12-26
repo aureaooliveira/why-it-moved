@@ -98,6 +98,15 @@ class MoveDetector:
         """Process a closed candle; return the moves it opened, updated or closed."""
         return self._ingest(candle, detect=True)
 
+    def adopt(self, pair: Pair, other: MoveDetector) -> None:
+        """Take over everything ``other`` knows about ``pair``: baselines, history, open moves."""
+        state = other._states.get(pair)
+        if state is None:
+            self._states.pop(pair, None)
+        else:
+            self._states[pair] = state
+        self._history.replace(pair, other._history.latest(pair, self._history.max_minutes))
+
     def open_moves(self, pair: Pair) -> list[Move]:
         """The moves of ``pair`` that are currently open, as they stand now."""
         state = self._states.get(pair)

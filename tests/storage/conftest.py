@@ -10,6 +10,7 @@ from whyitmoved.storage.memory import (
     InMemoryAttributionRepository,
     InMemoryCandleRepository,
     InMemoryMoveRepository,
+    InMemoryReplayMarkerRepository,
     InMemorySourceRepository,
     InMemoryTradeRepository,
 )
@@ -17,6 +18,7 @@ from whyitmoved.storage.postgres import (
     PostgresAttributionRepository,
     PostgresCandleRepository,
     PostgresMoveRepository,
+    PostgresReplayMarkerRepository,
     PostgresSourceRepository,
     PostgresTradeRepository,
 )
@@ -24,6 +26,7 @@ from whyitmoved.storage.repositories import (
     AttributionRepository,
     CandleRepository,
     MoveRepository,
+    ReplayMarkerRepository,
     SourceRepository,
     TradeRepository,
 )
@@ -64,6 +67,19 @@ def fixture_trades(load_fixture: Callable[[str], Any]) -> list[Trade]:
 @pytest.fixture
 def fixture_candles(load_fixture: Callable[[str], Any]) -> list[Candle]:
     return [Candle.from_dict(d) for d in load_fixture("domain/candles_btc_usd_synthetic.json")]
+
+
+@pytest.fixture(params=BACKENDS)
+async def replay_repo(request: pytest.FixtureRequest) -> AsyncIterator[ReplayMarkerRepository]:
+    if request.param == "memory":
+        yield InMemoryReplayMarkerRepository()
+        return
+    url = request.getfixturevalue("migrated_database")
+    engine = create_engine(DatabaseSettings(url=url))
+    try:
+        yield PostgresReplayMarkerRepository(engine)
+    finally:
+        await engine.dispose()
 
 
 _Knowledge = tuple[MoveRepository, SourceRepository, AttributionRepository]

@@ -9,7 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from whyitmoved.api.app import Repositories, create_app
 from whyitmoved.domain import Attribution, Candle, Direction, Move, MoveKind, MoveStatus, Pair
-from whyitmoved.runtime.bus import CandleClosed, Event, LiveBus, MoveUpdated
+from whyitmoved.runtime.bus import CandleClosed, Event, HistoryUpdated, LiveBus, MoveUpdated
 from whyitmoved.settings import ApiSettings, MarketSettings, Settings
 from whyitmoved.storage.memory import (
     InMemoryAttributionRepository,
@@ -95,6 +95,24 @@ def test_receives_candles_and_moves_in_order(client: TestClient, bus: LiveBus) -
     assert second["data"]["pair"] == "BTC-USD"
     assert second["data"]["counts"]["possible_causes"] == 0
     assert (third["type"], third["data"]["pair"]) == ("candle", "ETH-USD")
+
+
+def test_history_message_is_sent_once_with_pair_start_and_end(
+    client: TestClient, bus: LiveBus
+) -> None:
+    event = HistoryUpdated(BTC, NOW - timedelta(days=1), NOW)
+    with client.websocket_connect("/api/live") as ws:
+        wait_for_subscribers(bus, 1)
+        ws.send_json({"subscribe": ["BTC-USD"]})
+        ws.send_text("not json")
+        assert ws.receive_json()["type"] == "error"
+        publish(client, bus, HistoryUpdated(ETH, NOW, NOW), event, candle(BTC, 0))
+        history, after = ws.receive_json(), ws.receive_json()
+    assert history == {
+        "type": "history",
+        "data": {"pair": "BTC-USD", "start": "2025-12-31T13:00:00Z", "end": "2026-01-01T13:00:00Z"},
+    }
+    assert after["type"] == "candle"
 
 
 def test_subscribe_filters_pairs_and_rejects_unknown_ones(client: TestClient, bus: LiveBus) -> None:

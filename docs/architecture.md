@@ -56,7 +56,7 @@ Packages in `src/whyitmoved/`:
 Not built yet. Decisions are in [ADR 0003](decisions/0003-v2-decisions.md).
 
 - Pages: landing (`/`), market (`/markets/:pair`), news feed (`/news`) and design system reference (`/design-system`), in a dark theme with plain CSS and `react-router`.
-- A history backfill from the public Coinbase Exchange REST endpoint at startup and after an outage (7 days by default). Each candle records its origin: live trades, incomplete minute, exchange history or flat filler. This replaces the v1 position that gaps are not backfilled.
+- A history backfill from the public Coinbase Exchange REST endpoint at startup and after an outage (7 days by default). Each candle records its origin: live trades, incomplete minute, exchange history or flat filler. This replaces the v1 position that gaps are not backfilled. At startup, `whyitmoved run` and `whyitmoved serve` fetch only the missing minutes of the last `WHYITMOVED_HISTORY_BACKFILL_DAYS` days (0 turns it off), replay each pair through the detector, and send one `history` message on `/api/live` per pair. Live detection of a pair starts once its replay has caught up; a pending replay is remembered in the `pending_replays` table so an interrupted start is finished by the next one.
 - Past candles pass through the detector, so past moves are flagged without being announced as new live moves.
 - The candle in progress is sent to the interface about once per second. It is never stored and never reaches the detector, which uses closed candles only.
 

@@ -130,6 +130,21 @@ class InMemorySourceRepository:
         return sorted(found, key=lambda s: s.id)
 
 
+class InMemoryReplayMarkerRepository:
+    def __init__(self) -> None:
+        self._marks: dict[Pair, datetime] = {}
+
+    async def mark(self, pair: Pair, from_minute: datetime) -> None:
+        current = self._marks.get(pair)
+        self._marks[pair] = from_minute if current is None else min(current, from_minute)
+
+    async def get(self, pair: Pair) -> datetime | None:
+        return self._marks.get(pair)
+
+    async def clear(self, pair: Pair) -> None:
+        self._marks.pop(pair, None)
+
+
 class InMemoryAttributionRepository:
     def __init__(self) -> None:
         self._items: dict[str, Attribution] = {}

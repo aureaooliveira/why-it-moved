@@ -54,6 +54,13 @@ candles = Table(
     Column("origin", String, nullable=False, server_default="trades"),
 )
 
+pending_replays = Table(
+    "pending_replays",
+    metadata,
+    Column("pair", String, primary_key=True),
+    Column("from_minute", DateTime(timezone=True), nullable=False),
+)
+
 moves = Table(
     "moves",
     metadata,

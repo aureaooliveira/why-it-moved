@@ -81,6 +81,22 @@ class SourceRepository(Protocol):
         ...
 
 
+class ReplayMarkerRepository(Protocol):
+    """Remembers that a pair's candles changed and must be replayed from some minute."""
+
+    async def mark(self, pair: Pair, from_minute: datetime) -> None:
+        """Record that ``pair`` needs a replay from ``from_minute``; an earlier minute wins."""
+        ...
+
+    async def get(self, pair: Pair) -> datetime | None:
+        """The minute to replay from, or ``None`` when no replay is pending."""
+        ...
+
+    async def clear(self, pair: Pair) -> None:
+        """Forget the pending replay of ``pair``."""
+        ...
+
+
 class AttributionRepository(Protocol):
     async def replace(self, attribution: Attribution) -> None:
         """Atomically replace every stored row of ``attribution.move_id``."""
