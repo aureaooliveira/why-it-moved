@@ -98,6 +98,13 @@ class MoveDetector:
         """Process a closed candle; return the moves it opened, updated or closed."""
         return self._ingest(candle, detect=True)
 
+    def open_moves(self, pair: Pair) -> list[Move]:
+        """The moves of ``pair`` that are currently open, as they stand now."""
+        state = self._states.get(pair)
+        if state is None:
+            return []
+        return [self._to_move(pair, m, MoveStatus.OPEN) for m in state.moves]
+
     # ------------------------------------------------------------------ internals
 
     def _ingest(self, candle: Candle, detect: bool) -> list[Move]:
