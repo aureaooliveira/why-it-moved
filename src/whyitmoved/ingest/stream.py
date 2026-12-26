@@ -1,7 +1,9 @@
 """Trade stream: reconnecting WebSocket loop around an ``ExchangeAdapter``.
 
 Depends only on the connection protocols below, so tests use a fake connector.
-Gaps after a reconnect are not backfilled.
+Gaps after a reconnect are not filled here: the runner's repair task replaces the flat candles
+they leave with exchange history. An interruption shorter than a minute leaves no flat candle,
+so it is not detected.
 """
 
 from __future__ import annotations

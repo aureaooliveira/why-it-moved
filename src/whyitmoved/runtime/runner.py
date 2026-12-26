@@ -47,6 +47,10 @@ log = logging.getLogger("whyitmoved.runner")
 TICK_SECONDS = 1.0
 SOURCE_POLL_SECONDS = 30.0
 RETENTION_SECONDS = 3600.0
+REPAIR_SECONDS = 60.0
+REPAIR_DELAY = timedelta(minutes=2)  # a minute must have ended this long ago to be repaired
+REPAIR_FIRST_WAIT = 60.0  # seconds to wait after the first failed repair of a pair
+REPAIR_MAX_WAIT = 1800.0
 
 
 class Clock(Protocol):
@@ -99,6 +103,8 @@ class Runner:
         # has caught up; the candles closed in the meantime wait in ``_buffered``.
         self._backfilling: set[Pair] = set()
         self._buffered: dict[Pair, list[Candle]] = {}
+        # Failed repairs per pair: the failure count and the earliest time of the next attempt.
+        self._repair_failures: dict[Pair, tuple[int, datetime]] = {}
         self._first_poll_done = asyncio.Event()
         self._pending: list[Trade] = []
         self._open_moves: dict[str, Move] = {}
@@ -127,6 +133,12 @@ class Runner:
                     installed.append(sig)
         await self.warm_up()
         backfills = self._start_backfills()
+        if backfills:
+            backfills.append(
+                asyncio.create_task(
+                    self._periodic(REPAIR_SECONDS, self._repair_tick), name="repair"
+                )
+            )
         trade_task = asyncio.create_task(self._trade_loop(), name="trades")
         background = [
             asyncio.create_task(self._periodic(TICK_SECONDS, self._tick), name="tick"),
@@ -284,10 +296,64 @@ class Runner:
         ]
 
     async def _backfill_pair(self, pair: Pair) -> None:
-        """Load the missing history of ``pair``, replay it, then hand over to live detection."""
-        assert self._history is not None
+        """Startup: load the missing history of ``pair`` and hand over to live detection."""
         end = self._clock.now().astimezone(UTC).replace(second=0, microsecond=0)
         start = end - timedelta(days=self._settings.history.backfill_days)
+        await self._load_and_hand_over(pair, start, end)
+
+    async def _repair_tick(self) -> None:
+        """Repair the flat or partial candles that an outage left behind, once per minute."""
+        if self._history is None or self._settings.history.backfill_days <= 0:
+            return
+        for pair in self._settings.market.pairs:
+            try:
+                await self._repair_pair(pair)
+            except Exception:
+                log.exception("repair of %s failed", pair)
+
+    async def _repair_pair(self, pair: Pair) -> None:
+        now = self._clock.now().astimezone(UTC)
+        if pair in self._backfilling:
+            return  # a startup backfill or a repair of this pair is running
+        waiting = self._repair_failures.get(pair)
+        if waiting is not None and now < waiting[1]:
+            return
+        end = now.replace(second=0, microsecond=0) - REPAIR_DELAY
+        start = end - timedelta(days=self._settings.history.backfill_days)
+        stored = await self._repos.candles.list_range(pair, start, now + MINUTE)
+        live = [c.minute_start for c in stored if c.origin is CandleOrigin.TRADES]
+        # Nothing is requested for the minutes after the last live candle: the outage may
+        # still be going on.
+        end = min(end, max(live)) if live else start
+        incomplete = [
+            c.minute_start
+            for c in stored
+            if c.origin in (CandleOrigin.FILLER, CandleOrigin.PARTIAL)
+            and start <= c.minute_start < end
+        ]
+        if incomplete:
+            # Only the incomplete minutes are looked for, not those that slid out of the period.
+            start = min(incomplete) - MINUTE
+        elif await self._repos.replays.get(pair) is None:
+            return
+        self._backfilling.add(pair)
+        ok = await self._load_and_hand_over(pair, start, end)
+        if ok:
+            self._repair_failures.pop(pair, None)
+            return
+        count = (waiting[0] if waiting else 0) + 1
+        wait = min(REPAIR_FIRST_WAIT * 2 ** (count - 1), REPAIR_MAX_WAIT)
+        self._repair_failures[pair] = (count, now + timedelta(seconds=wait))
+        log.warning("repair of %s failed %d times; next attempt in %.0f s", pair, count, wait)
+
+    async def _load_and_hand_over(self, pair: Pair, start: datetime, end: datetime) -> bool:
+        """Load ``[start, end)``, replay it, then hand over to live detection.
+
+        Returns whether the exchange history was loaded without an error. The pair must be in
+        ``_backfilling``; ``_start_live`` takes it out.
+        """
+        assert self._history is not None
+        loaded = True
         from_minute: datetime | None = None
         result: ReplayResult | None = None
         try:
@@ -295,6 +361,7 @@ class Runner:
                 pair, start, end, self._history, self._repos.candles, self._repos.replays
             )
         except Exception as exc:
+            loaded = False
             log.warning("history of %s is incomplete: %r", pair, exc)
         try:
             from_minute = await self._repos.replays.get(pair)
@@ -308,9 +375,9 @@ class Runner:
             log.exception("could not hand %s over to live detection", pair)
             self._backfilling.discard(pair)
             self._buffered.pop(pair, None)
-            return
+            return loaded
         if result is None or from_minute is None:
-            return
+            return loaded
         try:
             await self._repos.replays.clear(pair)
             await self._first_poll_done.wait()
@@ -319,6 +386,7 @@ class Runner:
             log.info("history of %s loaded from %s", pair, from_minute)
         except Exception:
             log.exception("finishing the history of %s failed", pair)
+        return loaded
 
     async def _replay(self, pair: Pair, from_minute: datetime) -> ReplayResult:
         repos = self._repos
