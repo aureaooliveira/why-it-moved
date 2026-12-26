@@ -47,8 +47,10 @@ function make() {
     onCandle: vi.fn(),
     onMove: vi.fn(),
     onLagged: vi.fn(),
+    onCandleUpdate: vi.fn(),
+    onHistory: vi.fn(),
   };
-  const client = new LiveClient("BTC-USDT", handlers, FakeWebSocket, "ws://test/api/live");
+  const client = new LiveClient(["BTC-USDT"], handlers, FakeWebSocket, "ws://test/api/live");
   return { client, handlers, statuses };
 }
 
@@ -78,6 +80,44 @@ describe("LiveClient", () => {
     expect(handlers.onCandle.mock.calls[0][0]).toMatchObject({ close: "102.5" });
     expect(handlers.onMove).toHaveBeenCalledWith(live.move.data);
     expect(handlers.onLagged).toHaveBeenCalledWith(3);
+  });
+
+  it("dispatches candle_update and history messages", () => {
+    const { client, handlers } = make();
+    client.start();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    socket.receive(live.candle_update);
+    socket.receive(live.history);
+    socket.receive(live.candle_update_eth);
+    socket.receive({ ...live.history, data: { ...live.history.data, pair: "ETH-USDT" } });
+    expect(handlers.onCandleUpdate).toHaveBeenCalledTimes(1);
+    expect(handlers.onCandleUpdate.mock.calls[0][0]).toMatchObject({ close: "102.2" });
+    expect(handlers.onCandle).not.toHaveBeenCalled();
+    expect(handlers.onHistory).toHaveBeenCalledTimes(1);
+    expect(handlers.onHistory).toHaveBeenCalledWith(live.history.data);
+  });
+
+  it("subscribes to several pairs on one socket and dispatches each of them", () => {
+    const onCandleUpdate = vi.fn();
+    const client = new LiveClient(
+      ["BTC-USDT", "ETH-USDT"],
+      { onCandleUpdate },
+      FakeWebSocket,
+      "ws://test/api/live",
+    );
+    client.start();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    expect(socket.sent).toEqual([JSON.stringify({ subscribe: ["BTC-USDT", "ETH-USDT"] })]);
+    socket.receive(live.candle_update);
+    socket.receive(live.candle_update_eth);
+    socket.receive({
+      ...live.candle_update,
+      data: { ...live.candle_update.data, pair: "SOL-USDT" },
+    });
+    expect(onCandleUpdate.mock.calls.map((call) => call[0].pair)).toEqual(["BTC-USDT", "ETH-USDT"]);
+    expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
   it("reconnects with exponential backoff capped at 30 s and resubscribes", () => {

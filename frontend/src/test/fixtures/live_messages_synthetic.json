@@ -12,6 +12,53 @@
       "trade_count": 30
     }
   },
+  "candle_update": {
+    "type": "candle_update",
+    "data": {
+      "pair": "BTC-USDT",
+      "minute_start": "2026-01-01T00:03:00Z",
+      "open": "102.5",
+      "high": "102.8",
+      "low": "102.1",
+      "close": "102.2",
+      "volume": "1.5",
+      "trade_count": 4
+    }
+  },
+  "candle_update_late": {
+    "type": "candle_update",
+    "data": {
+      "pair": "BTC-USDT",
+      "minute_start": "2026-01-01T00:00:00Z",
+      "open": "100.5",
+      "high": "101",
+      "low": "99.9",
+      "close": "99.9",
+      "volume": "1",
+      "trade_count": 2
+    }
+  },
+  "candle_update_eth": {
+    "type": "candle_update",
+    "data": {
+      "pair": "ETH-USDT",
+      "minute_start": "2026-01-01T00:03:00Z",
+      "open": "50",
+      "high": "51",
+      "low": "49.5",
+      "close": "50.5",
+      "volume": "3",
+      "trade_count": 7
+    }
+  },
+  "history": {
+    "type": "history",
+    "data": {
+      "pair": "BTC-USDT",
+      "start": "2026-01-01T00:00:00Z",
+      "end": "2026-01-01T00:03:00Z"
+    }
+  },
   "move": {
     "type": "move",
     "data": {

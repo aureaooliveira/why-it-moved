@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { MoveDetail as MoveDetailData } from "../api/types";
@@ -6,6 +6,7 @@ import live from "../test/fixtures/live_messages_synthetic.json";
 import allGroups from "../test/fixtures/move_detail_all_groups_synthetic.json";
 import empty from "../test/fixtures/move_detail_empty_synthetic.json";
 import { FakeWebSocket } from "../test/fakeSocket";
+import { withLive } from "../test/withLive";
 import MoveDetail from "./MoveDetail";
 
 vi.mock("../api/client");
@@ -17,7 +18,7 @@ beforeEach(() => {
 function show(detail: unknown) {
   vi.mocked(client.getMove).mockResolvedValue(detail as MoveDetailData);
   const data = detail as MoveDetailData;
-  return render(<MoveDetail moveId={data.id} pair={data.pair} webSocketImpl={FakeWebSocket} />);
+  return render(withLive(<MoveDetail moveId={data.id} pair={data.pair} />));
 }
 
 const section = (name: string) => screen.getByRole("region", { name });
@@ -132,9 +133,25 @@ describe("MoveDetail", () => {
     act(() => FakeWebSocket.latest().emit({ ...live.move, data: { ...live.move.data, id: "x" } }));
     expect(client.getMove).toHaveBeenCalledTimes(1);
 
-    FakeWebSocket.instances = [];
+    cleanup();
+    vi.mocked(client.getMove).mockClear();
     show(allGroups);
     await waitFor(() => expect(screen.getAllByText("Synthetic official notice")).toHaveLength(1));
-    expect(FakeWebSocket.instances).toHaveLength(0);
+    act(() => FakeWebSocket.latest().emit(live.move));
+    expect(client.getMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes when the history of its pair is repaired, not another pair", async () => {
+    show(empty);
+    await screen.findByText("No possible causes found in the window.");
+    act(() =>
+      FakeWebSocket.latest().emit({
+        ...live.history,
+        data: { ...live.history.data, pair: "ETH-USDT" },
+      }),
+    );
+    expect(client.getMove).toHaveBeenCalledTimes(1);
+    act(() => FakeWebSocket.latest().emit(live.history));
+    await waitFor(() => expect(client.getMove).toHaveBeenCalledTimes(2));
   });
 });

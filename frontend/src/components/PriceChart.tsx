@@ -10,7 +10,8 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { getCandles, getMoves } from "../api/client";
-import { LiveClient, type LiveStatus, type WebSocketFactory } from "../api/live";
+import { useLiveStatus, useLiveStore } from "../api/LiveProvider";
+import type { LiveStatus } from "../api/live";
 import type { MoveSummary } from "../api/types";
 import { toChartCandle, toChartVolume, toMarkers } from "../chart/mapping";
 
@@ -19,7 +20,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 interface Props {
   pair: string;
   onSelectMove?: (moveId: string) => void;
-  webSocketImpl?: WebSocketFactory;
 }
 
 const STATUS_LABEL: Record<LiveStatus, string> = {
@@ -33,9 +33,10 @@ function lastDay(): { start: string; end: string } {
   return { start: new Date(end.getTime() - DAY_MS).toISOString(), end: end.toISOString() };
 }
 
-export default function PriceChart({ pair, onSelectMove, webSocketImpl }: Props) {
+export default function PriceChart({ pair, onSelectMove }: Props) {
+  const store = useLiveStore();
   const container = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<LiveStatus>("connecting");
+  const status = useLiveStatus();
   const [error, setError] = useState<string | null>(null);
   const onSelectRef = useRef(onSelectMove);
   useEffect(() => {
@@ -48,11 +49,12 @@ export default function PriceChart({ pair, onSelectMove, webSocketImpl }: Props)
     let disposed = false;
     let loaded = false;
     let lastTime = 0;
-    let hasOpened = false;
+    let lastClosed = 0;
+    let candleRequest = 0;
+    let moveRequest = 0;
     const moves = new Map<string, MoveSummary>();
 
     setError(null);
-    setStatus("connecting");
     const chart = createChart(element, { autoSize: true });
     const candles = chart.addSeries(CandlestickSeries);
     const volume = chart.addSeries(HistogramSeries, {
@@ -66,66 +68,76 @@ export default function PriceChart({ pair, onSelectMove, webSocketImpl }: Props)
       markers.setMarkers(toMarkers([...moves.values()]) as SeriesMarker<Time>[]);
 
     const loadCandles = async () => {
+      const request = ++candleRequest;
       const result = await getCandles(pair, lastDay());
-      if (disposed) return;
+      if (disposed || request !== candleRequest) return;
       const bars = result.candles.map(toChartCandle);
       candles.setData(bars as CandlestickData<Time>[]);
       volume.setData(result.candles.map(toChartVolume) as HistogramData<Time>[]);
       lastTime = bars.length ? bars[bars.length - 1].time : 0;
+      lastClosed = 0;
       loaded = true;
     };
 
-    Promise.all([loadCandles(), getMoves({ pair, ...lastDay() })]).then(
-      ([, loadedMoves]) => {
-        if (disposed) return;
-        for (const move of loadedMoves) moves.set(move.id, move);
-        showMarkers();
-      },
-      (err: unknown) => {
-        if (!disposed) setError(err instanceof Error ? err.message : "Could not load the chart");
-      },
-    );
+    const loadMoves = async () => {
+      const request = ++moveRequest;
+      const loadedMoves = await getMoves({ pair, ...lastDay() });
+      if (disposed || request !== moveRequest) return;
+      moves.clear();
+      for (const move of loadedMoves) moves.set(move.id, move);
+      showMarkers();
+    };
+
+    const fail = (err: unknown) => {
+      if (!disposed) setError(err instanceof Error ? err.message : "Could not load the chart");
+    };
+    Promise.all([loadCandles(), loadMoves()]).then(undefined, fail);
 
     chart.subscribeClick((param) => {
       const id = param.hoveredObjectId;
       if (typeof id === "string" && moves.has(id)) onSelectRef.current?.(id);
     });
 
-    const client = new LiveClient(
-      pair,
-      {
-        onStatus: (next) => {
-          if (disposed) return;
-          setStatus(next);
-          if (next === "open") {
-            // After a reconnect, reload candles through REST to fill the gap.
-            if (hasOpened) loadCandles().catch(() => undefined);
-            hasOpened = true;
-          }
-        },
-        onCandle: (candle) => {
-          if (!loaded) return;
-          const bar = toChartCandle(candle);
-          if (bar.time < lastTime) return;
-          lastTime = bar.time;
-          candles.update(bar as CandlestickData<Time>);
-          volume.update(toChartVolume(candle) as HistogramData<Time>);
-        },
-        onMove: (move) => {
-          moves.set(move.id, move);
-          showMarkers();
-        },
-      },
-      webSocketImpl,
-    );
-    client.start();
+    const offs = [
+      // After a reconnect, reload candles and markers through REST to fill the gap.
+      store.onReconnect(() => {
+        loadCandles().catch(() => undefined);
+        loadMoves().catch(() => undefined);
+      }),
+      // History was repaired for this pair: reload what is visible.
+      store.onHistory(pair, () => {
+        Promise.all([loadCandles(), loadMoves()]).then(undefined, fail);
+      }),
+      store.onCandleUpdate(pair, (candle) => {
+        if (!loaded) return;
+        const bar = toChartCandle(candle);
+        // Ignore updates older than the last closed candle.
+        if (bar.time < lastTime || bar.time <= lastClosed) return;
+        lastTime = bar.time;
+        candles.update(bar as CandlestickData<Time>);
+        volume.update(toChartVolume(candle) as HistogramData<Time>);
+      }),
+      store.onCandle(pair, (candle) => {
+        if (!loaded) return;
+        const bar = toChartCandle(candle);
+        if (bar.time < lastTime) return;
+        lastTime = bar.time;
+        lastClosed = bar.time;
+        candles.update(bar as CandlestickData<Time>);
+        volume.update(toChartVolume(candle) as HistogramData<Time>);
+      }),
+      store.onMove(pair, (move) => {
+        moves.set(move.id, move);
+        showMarkers();
+      }),
+    ];
 
     return () => {
       disposed = true;
-      client.stop();
+      offs.forEach((off) => off());
       chart.remove();
     };
-  }, [pair, webSocketImpl]);
+  }, [pair, store]);
 
   return (
     <div className="price-chart">
