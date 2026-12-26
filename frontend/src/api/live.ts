@@ -6,8 +6,16 @@ export interface LiveCandle extends Candle {
   pair: string;
 }
 
+export interface HistorySpan {
+  pair: string;
+  start: string;
+  end: string;
+}
+
 export interface LiveHandlers {
   onCandle?: (candle: LiveCandle) => void;
+  onCandleUpdate?: (candle: LiveCandle) => void;
+  onHistory?: (span: HistorySpan) => void;
   onMove?: (move: MoveSummary) => void;
   onLagged?: (dropped: number) => void;
   onStatus?: (status: LiveStatus) => void;
@@ -40,7 +48,7 @@ export class LiveClient {
   private stopped = true;
 
   constructor(
-    private readonly pair: string,
+    private readonly pairs: readonly string[],
     private readonly handlers: LiveHandlers = {},
     private readonly WebSocketImpl: WebSocketFactory = WebSocket as unknown as WebSocketFactory,
     private readonly url: string = defaultLiveUrl(),
@@ -74,7 +82,7 @@ export class LiveClient {
     this.socket = socket;
     socket.onopen = () => {
       this.attempt = 0;
-      socket.send(JSON.stringify({ subscribe: [this.pair] }));
+      socket.send(JSON.stringify({ subscribe: [...this.pairs] }));
       this.handlers.onStatus?.("open");
     };
     socket.onmessage = (event) => this.handleMessage(event.data);
@@ -104,12 +112,18 @@ export class LiveClient {
     } catch {
       return;
     }
-    if (message.type === "candle") {
+    const known = (pair: unknown) => typeof pair === "string" && this.pairs.includes(pair);
+    if (message.type === "candle" || message.type === "candle_update") {
       const candle = message.data as LiveCandle;
-      if (candle.pair === this.pair) this.handlers.onCandle?.(candle);
+      if (!known(candle?.pair)) return;
+      if (message.type === "candle") this.handlers.onCandle?.(candle);
+      else this.handlers.onCandleUpdate?.(candle);
     } else if (message.type === "move") {
       const move = message.data as MoveSummary;
-      if (move.pair === this.pair) this.handlers.onMove?.(move);
+      if (known(move?.pair)) this.handlers.onMove?.(move);
+    } else if (message.type === "history") {
+      const span = message.data as HistorySpan;
+      if (known(span?.pair)) this.handlers.onHistory?.(span);
     } else if (message.type === "lagged") {
       this.handlers.onLagged?.(message.dropped ?? 0);
     }

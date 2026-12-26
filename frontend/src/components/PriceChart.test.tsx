@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
-import type { WebSocketLike } from "../api/live";
 import type { Candles, MoveSummary } from "../api/types";
 import candles from "../test/fixtures/candles_synthetic.json";
 import live from "../test/fixtures/live_messages_synthetic.json";
 import moves from "../test/fixtures/moves_synthetic.json";
+import { FakeWebSocket } from "../test/fakeSocket";
+import { withLive } from "../test/withLive";
 import PriceChart from "./PriceChart";
 
 const mocks = vi.hoisted(() => {
@@ -40,23 +41,7 @@ vi.mock("lightweight-charts", () => ({
 
 vi.mock("../api/client");
 
-class FakeWebSocket implements WebSocketLike {
-  static instances: FakeWebSocket[] = [];
-  onopen: ((event: unknown) => void) | null = null;
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-  onerror: ((event: unknown) => void) | null = null;
-  sent: string[] = [];
-  constructor(readonly url: string) {
-    FakeWebSocket.instances.push(this);
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {}
-}
-
-const latest = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+const latest = () => FakeWebSocket.latest();
 
 function lastMarkers() {
   return mocks.setMarkers.mock.calls.at(-1)?.[0] as { id: string }[];
@@ -70,9 +55,7 @@ beforeEach(() => {
 });
 
 async function renderChart(onSelectMove = vi.fn(), pair = "BTC-USDT") {
-  const view = render(
-    <PriceChart pair={pair} onSelectMove={onSelectMove} webSocketImpl={FakeWebSocket} />,
-  );
+  const view = render(withLive(<PriceChart pair={pair} onSelectMove={onSelectMove} />));
   await waitFor(() => expect(mocks.setMarkers).toHaveBeenCalled());
   return view;
 }
@@ -126,17 +109,69 @@ describe("PriceChart", () => {
     expect(onSelectMove).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads data and subscribes again when the pair changes", async () => {
+  it("updates the current candle with each candle_update and replaces it on close", async () => {
+    await renderChart();
+    const socket = latest();
+    act(() => socket.emit(live.candle_update));
+    expect(mocks.candleSeries.update).toHaveBeenLastCalledWith({
+      time: 1767225780,
+      open: 102.5,
+      high: 102.8,
+      low: 102.1,
+      close: 102.2,
+    });
+    expect(mocks.volumeSeries.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: 1.5 }),
+    );
+    act(() =>
+      socket.emit({
+        ...live.candle_update,
+        data: { ...live.candle_update.data, close: "102.9", volume: "2.5" },
+      }),
+    );
+    expect(mocks.candleSeries.update).toHaveBeenCalledTimes(2);
+    expect(mocks.candleSeries.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ close: 102.9 }),
+    );
+  });
+
+  it("ignores updates older than the last closed candle and other pairs", async () => {
+    await renderChart();
+    const socket = latest();
+    act(() => socket.emit(live.candle));
+    expect(mocks.candleSeries.update).toHaveBeenCalledTimes(1);
+    act(() => socket.emit(live.candle_update_late));
+    act(() =>
+      socket.emit({
+        ...live.candle_update,
+        data: { ...live.candle_update.data, minute_start: live.candle.data.minute_start },
+      }),
+    );
+    act(() => socket.emit(live.candle_update_eth));
+    expect(mocks.candleSeries.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads candles and markers on a history message for its pair only", async () => {
+    await renderChart();
+    expect(client.getCandles).toHaveBeenCalledTimes(1);
+    act(() => latest().emit({ ...live.history, data: { ...live.history.data, pair: "ETH-USDT" } }));
+    expect(client.getCandles).toHaveBeenCalledTimes(1);
+    act(() => latest().emit(live.history));
+    await waitFor(() => expect(client.getCandles).toHaveBeenCalledTimes(2));
+    expect(client.getMoves).toHaveBeenCalledTimes(2);
+    expect(mocks.candleSeries.setData).toHaveBeenCalledTimes(2);
+  });
+
+  it("reloads data when the pair changes, over the same connection", async () => {
     const { rerender } = await renderChart();
     act(() => latest().onopen?.({}));
-    expect(latest().sent).toEqual([JSON.stringify({ subscribe: ["BTC-USDT"] })]);
-    rerender(<PriceChart pair="ETH-USDT" webSocketImpl={FakeWebSocket} />);
+    expect(latest().sent).toEqual([JSON.stringify({ subscribe: ["BTC-USDT", "ETH-USDT"] })]);
+    rerender(withLive(<PriceChart pair="ETH-USDT" />));
     await waitFor(() =>
       expect(client.getCandles).toHaveBeenCalledWith("ETH-USDT", expect.any(Object)),
     );
     expect(client.getMoves).toHaveBeenLastCalledWith(expect.objectContaining({ pair: "ETH-USDT" }));
-    act(() => latest().onopen?.({}));
-    expect(latest().sent).toEqual([JSON.stringify({ subscribe: ["ETH-USDT"] })]);
+    expect(FakeWebSocket.instances).toHaveLength(1);
     expect(mocks.remove).toHaveBeenCalledTimes(1);
   });
 
@@ -161,7 +196,7 @@ describe("PriceChart", () => {
 
   it("shows an error when loading fails", async () => {
     vi.mocked(client.getCandles).mockRejectedValue(new Error("boom"));
-    render(<PriceChart pair="BTC-USDT" webSocketImpl={FakeWebSocket} />);
+    render(withLive(<PriceChart pair="BTC-USDT" />));
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
   });
 });

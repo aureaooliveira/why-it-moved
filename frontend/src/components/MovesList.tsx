@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getMoves } from "../api/client";
-import { LiveClient, type WebSocketFactory } from "../api/live";
+import { useLiveHistory, useLiveMoves, useLiveReconnect } from "../api/LiveProvider";
 import type { MoveSummary } from "../api/types";
 import { directionLabel, formatPct, kindLabel, statusLabel } from "./format";
 import TimeLabel from "./TimeLabel";
@@ -11,52 +11,57 @@ interface Props {
   pair: string;
   selectedId?: string | null;
   onSelect?: (moveId: string) => void;
-  webSocketImpl?: WebSocketFactory;
 }
 
 function newestFirst(moves: Iterable<MoveSummary>): MoveSummary[] {
   return [...moves].sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).slice(0, LIMIT);
 }
 
-export default function MovesList({ pair, selectedId, onSelect, webSocketImpl }: Props) {
+export default function MovesList({ pair, selectedId, onSelect }: Props) {
   const [moves, setMoves] = useState<MoveSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const byId = useRef(new Map<string, MoveSummary>());
+  // Live moves received while a reload is in flight are newer than its snapshot.
+  const sinceLoad = useRef(new Map<string, MoveSummary>());
+  const request = useRef(0);
+
+  const load = useCallback(() => {
+    const current = ++request.current;
+    sinceLoad.current = new Map();
+    getMoves({ pair, limit: LIMIT }).then(
+      (snapshot) => {
+        if (current !== request.current) return;
+        byId.current = new Map(snapshot.map((move) => [move.id, move]));
+        for (const [id, move] of sinceLoad.current) byId.current.set(id, move);
+        setMoves(newestFirst(byId.current.values()));
+        setLoaded(true);
+        setError(null);
+      },
+      (err: unknown) => {
+        if (current === request.current) {
+          setError(err instanceof Error ? err.message : "Could not load moves");
+        }
+      },
+    );
+  }, [pair]);
 
   useEffect(() => {
     if (!pair) return;
-    let disposed = false;
-    const byId = new Map<string, MoveSummary>();
-
-    getMoves({ pair, limit: LIMIT }).then(
-      (initial) => {
-        if (disposed) return;
-        // Live updates received while loading are newer than the REST snapshot.
-        for (const move of initial) if (!byId.has(move.id)) byId.set(move.id, move);
-        setMoves(newestFirst(byId.values()));
-        setLoaded(true);
-      },
-      (err: unknown) => {
-        if (!disposed) setError(err instanceof Error ? err.message : "Could not load moves");
-      },
-    );
-
-    const client = new LiveClient(
-      pair,
-      {
-        onMove: (move) => {
-          byId.set(move.id, move);
-          setMoves(newestFirst(byId.values()));
-        },
-      },
-      webSocketImpl,
-    );
-    client.start();
+    byId.current = new Map();
+    load();
     return () => {
-      disposed = true;
-      client.stop();
+      request.current += 1;
     };
-  }, [pair, webSocketImpl]);
+  }, [pair, load]);
+
+  useLiveMoves(pair, (move) => {
+    byId.current.set(move.id, move);
+    sinceLoad.current.set(move.id, move);
+    setMoves(newestFirst(byId.current.values()));
+  });
+  useLiveHistory(pair, load);
+  useLiveReconnect(load);
 
   return (
     <div className="moves-list">

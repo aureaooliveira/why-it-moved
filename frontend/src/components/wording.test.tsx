@@ -8,6 +8,7 @@ import detail from "../test/fixtures/move_detail_synthetic.json";
 import volume from "../test/fixtures/move_detail_volume_synthetic.json";
 import moves from "../test/fixtures/moves_synthetic.json";
 import { FakeWebSocket } from "../test/fakeSocket";
+import { withLive } from "../test/withLive";
 import MoveDetail from "./MoveDetail";
 import MovesList from "./MovesList";
 
@@ -40,23 +41,21 @@ describe("wording rules", () => {
   ])("the %s detail uses no forbidden phrases", async (_name, fixture) => {
     const data = fixture as unknown as MoveDetailData;
     vi.mocked(client.getMove).mockResolvedValue(data);
-    const { container } = render(
-      <MoveDetail moveId={data.id} pair={data.pair} webSocketImpl={FakeWebSocket} />,
-    );
+    const { container } = render(withLive(<MoveDetail moveId={data.id} pair={data.pair} />));
     await screen.findByRole("heading", { name: "Possible causes" });
     expectNoForbidden(container.textContent ?? "");
   });
 
   it("the first section is called Possible causes", async () => {
     vi.mocked(client.getMove).mockResolvedValue(allGroups as unknown as MoveDetailData);
-    render(<MoveDetail moveId="move-1" pair="BTC-USDT" webSocketImpl={FakeWebSocket} />);
+    render(withLive(<MoveDetail moveId="move-1" pair="BTC-USDT" />));
     const first = (await screen.findAllByRole("heading", { level: 3 }))[0];
     expect(first).toHaveTextContent("Possible causes");
   });
 
   it("the moves list uses no forbidden phrases", async () => {
     vi.mocked(client.getMoves).mockResolvedValue(moves as MoveSummary[]);
-    const { container } = render(<MovesList pair="BTC-USDT" webSocketImpl={FakeWebSocket} />);
+    const { container } = render(withLive(<MovesList pair="BTC-USDT" />));
     await screen.findByRole("button");
     expectNoForbidden(container.textContent ?? "");
   });

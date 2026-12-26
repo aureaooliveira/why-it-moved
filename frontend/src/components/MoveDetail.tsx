@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getMove } from "../api/client";
-import { LiveClient, type WebSocketFactory } from "../api/live";
+import { useLiveHistory, useLiveMoves } from "../api/LiveProvider";
 import type { MoveDetail as MoveDetailData, SourceEntry } from "../api/types";
 import { directionLabel, formatPct, kindLabel, statusLabel } from "./format";
 import TimeLabel from "./TimeLabel";
@@ -8,7 +8,6 @@ import TimeLabel from "./TimeLabel";
 interface Props {
   moveId: string;
   pair: string;
-  webSocketImpl?: WebSocketFactory;
 }
 
 const RELATION_LABEL: Record<string, string> = {
@@ -60,7 +59,7 @@ function Section({ title, entries, empty, explanation, showTime = true }: Sectio
   );
 }
 
-export default function MoveDetail({ moveId, pair, webSocketImpl }: Props) {
+export default function MoveDetail({ moveId, pair }: Props) {
   const [detail, setDetail] = useState<MoveDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestCounter = useRef(0);
@@ -92,20 +91,11 @@ export default function MoveDetail({ moveId, pair, webSocketImpl }: Props) {
   }, [moveId]);
 
   // Only open moves can still change: refresh when a live update for this id arrives.
-  useEffect(() => {
-    if (status !== "open") return;
-    const client = new LiveClient(
-      pair,
-      {
-        onMove: (move) => {
-          if (move.id === moveId) load.current(moveId);
-        },
-      },
-      webSocketImpl,
-    );
-    client.start();
-    return () => client.stop();
-  }, [moveId, pair, status, webSocketImpl]);
+  useLiveMoves(pair, (move) => {
+    if (status === "open" && move.id === moveId) load.current(moveId);
+  });
+  // A history repair can change the sources linked to the move.
+  useLiveHistory(pair, () => load.current(moveId));
 
   if (error && !detail) return <p role="alert">{error}</p>;
   if (!detail || detail.id !== moveId) return <p>Loading move…</p>;
