@@ -1,4 +1,4 @@
-import css from "./index.css?raw";
+import css from "../index.css?raw";
 
 describe("index.css", () => {
   it("has no hard-coded colours", () => {
