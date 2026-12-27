@@ -51,12 +51,13 @@ Packages in `src/whyitmoved/`:
 - The frontend in `frontend/` has a typed API client, a live price chart with move markers, a moves list and a move detail view. The detail view shows possible causes, later coverage, unknown time and market context separately.
 - Local run: `Dockerfile` and `docker-compose.yml` start Postgres and the app. See the README.
 
-## Planned for v2
+## v2: history and faster prices
 
-Not built yet. Decisions are in [ADR 0003](decisions/0003-v2-decisions.md).
+Decisions are in [ADR 0003](decisions/0003-v2-decisions.md).
 
-- Pages: landing (`/`), market (`/markets/:pair`), news feed (`/news`) and design system reference (`/design-system`), in a dark theme with plain CSS and `react-router`.
-- A history backfill from the public Coinbase Exchange REST endpoint at startup and after an outage (7 days by default). Each candle records its origin: live trades, incomplete minute, exchange history or flat filler. This replaces the v1 position that gaps are not backfilled. At startup, `whyitmoved run` and `whyitmoved serve` fetch only the missing minutes of the last `WHYITMOVED_HISTORY_BACKFILL_DAYS` days (0 turns it off), replay each pair through the detector, and send one `history` message on `/api/live` per pair. Live detection of a pair starts once its replay has caught up; a pending replay is remembered in the `pending_replays` table so an interrupted start is finished by the next one.
+- Planned, not built: pages landing (`/`), market (`/markets/:pair`), news feed (`/news`) and design system reference (`/design-system`), in a dark theme with plain CSS and `react-router`.
+- A history backfill from the public Coinbase Exchange REST endpoint (`exchanges/coinbase_history.py`) at startup and after an outage (7 days by default). Each candle records its origin: live trades, incomplete minute, exchange history or flat filler. This replaces the v1 position that gaps are not backfilled. At startup, `whyitmoved run` and `whyitmoved serve` fetch only the missing minutes of the last `WHYITMOVED_HISTORY_BACKFILL_DAYS` days (0 turns it off), replay each pair through the detector, and send one `history` message on `/api/live` per pair. Live detection of a pair starts once its replay has caught up; a pending replay is remembered in the `pending_replays` table so an interrupted start is finished by the next one.
+- While the app runs, a repair task checks every minute for flat or partial candles left by an outage. It replaces them with exchange history and replays them. It skips minutes after the last live candle, and retries a failed pair with a growing wait (1 to 30 minutes).
 - Past candles pass through the detector, so past moves are flagged without being announced as new live moves.
 - The candle in progress is sent to the interface about once per second. It is never stored and never reaches the detector, which uses closed candles only.
 

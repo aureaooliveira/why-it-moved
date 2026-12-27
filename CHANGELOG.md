@@ -16,3 +16,6 @@
 - React dashboard with a live price chart, move markers, a moves list and move detail.
 - Eval harness (`whyitmoved eval`) with a synthetic seed set and attribution metrics.
 - Dockerfile and docker compose setup, and "Run locally" docs.
+- Candles record their origin: live trades, incomplete minute, exchange history or flat filler.
+- Recent history (7 days by default) is loaded from the Coinbase Exchange at startup, replayed through the detector to flag past moves, and repaired after an outage while the app runs.
+- The live feed sends the candle in progress every second, and the dashboard uses one shared live connection for second-by-second prices.
